@@ -37,17 +37,17 @@ public static class TrayIcon
 
                 // バッジ本体（角丸四角）。16px ではキャレットの縦棒は判別できず
                 // 幅を食うだけのノイズになるため描かない。
-                using (SolidBrush kanaBrush = new SolidBrush(BadgeStyles.Kana))
+                using (SolidBrush kanaBrush = new SolidBrush(Color.FromArgb(126, 231, 135)))
                 {
                     RectangleF squareBounds = new RectangleF(SquareX, SquareY, SquareSize, SquareSize);
-                    using (GraphicsPath path = RoundedRect(squareBounds, CornerRadius))
+                    using (GraphicsPath path = BadgeRenderer.RoundedRect(squareBounds, CornerRadius))
                     {
                         g.FillPath(kanaBrush, path);
                     }
                 }
 
                 using (Font font = new Font("Yu Gothic UI", GlyphFontSize, FontStyle.Bold, GraphicsUnit.Pixel))
-                using (SolidBrush glyphBrush = new SolidBrush(BadgeStyles.Background))
+                using (SolidBrush glyphBrush = new SolidBrush(Color.FromArgb(30, 30, 30)))
                 {
                     SizeF glyphSize = g.MeasureString(GlyphText, font);
                     float x = SquareX + (SquareSize - glyphSize.Width) / 2f;
@@ -72,17 +72,5 @@ public static class TrayIcon
                 NativeMethods.DestroyIcon(hIcon);
             }
         }
-    }
-
-    private static GraphicsPath RoundedRect(RectangleF bounds, float radius)
-    {
-        float d = radius * 2f;
-        GraphicsPath path = new GraphicsPath();
-        path.AddArc(bounds.X, bounds.Y, d, d, 180, 90);
-        path.AddArc(bounds.Right - d, bounds.Y, d, d, 270, 90);
-        path.AddArc(bounds.Right - d, bounds.Bottom - d, d, d, 0, 90);
-        path.AddArc(bounds.X, bounds.Bottom - d, d, d, 90, 90);
-        path.CloseFigure();
-        return path;
     }
 }

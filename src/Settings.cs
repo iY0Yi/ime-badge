@@ -1,17 +1,33 @@
 using System;
+using System.Drawing;
 using System.Globalization;
 using System.IO;
+using System.Collections.Generic;
+using System.Text;
 
 public class Settings
 {
-    public double Opacity = 0.88;
+    public double Opacity = 1.0;
     public int ShowDurationMs = 800;
     public int FadeDurationMs = 200;
     public int CaretMoveThresholdPx = 2;
     public int PollIntervalMs = 120;
     public int OffsetX = 6;
     public int OffsetY = -4;
-    public float FontSize = 10f;
+    public const string DefaultFont = "Yu Gothic UI";
+    public string FontName = DefaultFont;
+    public float FontSize = 12f;
+    public int BadgeWidth = 28;
+    public int BadgeHeight = 28;
+    public int CornerRadius = 6;
+    public int BorderWidth = 1;
+    public double BorderOpacity = 1.0;
+    public int Padding = 2;
+    public Color BorderColor = Color.FromArgb(192, 192, 192);
+    public Color KanaBackground = Color.Black;
+    public Color KanaForeground = Color.White;
+    public Color AlnumBackground = Color.White;
+    public Color AlnumForeground = Color.Black;
 
     public static Settings Parse(string[] lines)
     {
@@ -45,7 +61,25 @@ public class Settings
         if (s.ShowDurationMs < 0) { s.ShowDurationMs = 0; }
         if (s.FadeDurationMs < 0) { s.FadeDurationMs = 0; }
         if (s.CaretMoveThresholdPx < 0) { s.CaretMoveThresholdPx = 0; }
+        s.BadgeWidth = Math.Max(16, Math.Min(256, s.BadgeWidth));
+        s.BadgeHeight = Math.Max(16, Math.Min(256, s.BadgeHeight));
+        int half = Math.Min(s.BadgeWidth, s.BadgeHeight) / 2;
+        s.CornerRadius = Math.Max(0, Math.Min(half, s.CornerRadius));
+        // 内側には文字用に最低 8px 残す。
+        s.BorderWidth = Math.Max(0, Math.Min(half - 4, s.BorderWidth));
+        s.Padding = Math.Max(0, Math.Min(half - 4 - s.BorderWidth, s.Padding));
         return s;
+    }
+
+    private static Color ParseColor(string value, Color fallback)
+    {
+        int rgb;
+        if (value.Length != 7 || value[0] != '#' ||
+            !int.TryParse(value.Substring(1), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out rgb))
+        {
+            return fallback;
+        }
+        return Color.FromArgb(255, Color.FromArgb(rgb));
     }
 
     private static void Apply(Settings s, string key, string val)
@@ -57,7 +91,13 @@ public class Settings
         switch (key)
         {
             case "Opacity":
-                if (double.TryParse(val, NumberStyles.Float, inv, out dv)) { s.Opacity = dv; }
+                if (double.TryParse(val, NumberStyles.Float, inv, out dv) && !double.IsNaN(dv) && !double.IsInfinity(dv)) { s.Opacity = dv; }
+                break;
+            case "BorderOpacity":
+                if (double.TryParse(val, NumberStyles.Float, inv, out dv) && !double.IsNaN(dv) && !double.IsInfinity(dv))
+                {
+                    s.BorderOpacity = Math.Max(0, Math.Min(1, dv));
+                }
                 break;
             case "ShowDurationMs":
                 if (int.TryParse(val, NumberStyles.Integer, inv, out iv)) { s.ShowDurationMs = iv; }
@@ -77,8 +117,29 @@ public class Settings
             case "OffsetY":
                 if (int.TryParse(val, NumberStyles.Integer, inv, out iv)) { s.OffsetY = iv; }
                 break;
+            case "FontName": s.FontName = val; break;
+            case "BadgeWidth":
+                if (int.TryParse(val, NumberStyles.Integer, inv, out iv)) { s.BadgeWidth = iv; }
+                break;
+            case "BadgeHeight":
+                if (int.TryParse(val, NumberStyles.Integer, inv, out iv)) { s.BadgeHeight = iv; }
+                break;
+            case "CornerRadius":
+                if (int.TryParse(val, NumberStyles.Integer, inv, out iv)) { s.CornerRadius = iv; }
+                break;
+            case "BorderWidth":
+                if (int.TryParse(val, NumberStyles.Integer, inv, out iv)) { s.BorderWidth = iv; }
+                break;
+            case "Padding":
+                if (int.TryParse(val, NumberStyles.Integer, inv, out iv)) { s.Padding = iv; }
+                break;
+            case "BorderColor": s.BorderColor = ParseColor(val, s.BorderColor); break;
+            case "KanaBackground": s.KanaBackground = ParseColor(val, s.KanaBackground); break;
+            case "KanaForeground": s.KanaForeground = ParseColor(val, s.KanaForeground); break;
+            case "AlnumBackground": s.AlnumBackground = ParseColor(val, s.AlnumBackground); break;
+            case "AlnumForeground": s.AlnumForeground = ParseColor(val, s.AlnumForeground); break;
             case "FontSize":
-                if (float.TryParse(val, NumberStyles.Float, inv, out fv)) { s.FontSize = fv; }
+                if (float.TryParse(val, NumberStyles.Float, inv, out fv) && !float.IsNaN(fv) && !float.IsInfinity(fv)) { s.FontSize = fv; }
                 break;
         }
     }
@@ -99,14 +160,78 @@ public class Settings
         }
     }
 
+    private static string ColorValue(Color color)
+    {
+        return "#" + (color.ToArgb() & 0xffffff).ToString("X6");
+    }
+
+    public Settings SaveAppearance(string path)
+    {
+        CultureInfo inv = CultureInfo.InvariantCulture;
+        Dictionary<string, string> values = new Dictionary<string, string> {
+            { "Opacity", Opacity.ToString("R", inv) },
+            { "FontName", FontName },
+            { "FontSize", FontSize.ToString("R", inv) },
+            { "BadgeWidth", BadgeWidth.ToString(inv) },
+            { "BadgeHeight", BadgeHeight.ToString(inv) },
+            { "CornerRadius", CornerRadius.ToString(inv) },
+            { "BorderWidth", BorderWidth.ToString(inv) },
+            { "BorderOpacity", BorderOpacity.ToString("R", inv) },
+            { "Padding", Padding.ToString(inv) },
+            { "BorderColor", ColorValue(BorderColor) },
+            { "KanaBackground", ColorValue(KanaBackground) },
+            { "KanaForeground", ColorValue(KanaForeground) },
+            { "AlnumBackground", ColorValue(AlnumBackground) },
+            { "AlnumForeground", ColorValue(AlnumForeground) }
+        };
+        bool exists = File.Exists(path);
+        // 読み取りに失敗したファイルを既定値で上書きしない。
+        List<string> lines = new List<string>(exists
+            ? File.ReadAllLines(path, new UTF8Encoding(false, true)) : DefaultLines());
+        HashSet<string> found = new HashSet<string>();
+        for (int i = 0; i < lines.Count; i++)
+        {
+            int eq = lines[i].IndexOf('=');
+            if (eq < 1) { continue; }
+            string key = lines[i].Substring(0, eq).Trim();
+            string value;
+            if (values.TryGetValue(key, out value))
+            {
+                lines[i] = key + "=" + value;
+                found.Add(key);
+            }
+        }
+        foreach (var pair in values)
+        {
+            if (!found.Contains(pair.Key)) { lines.Add(pair.Key + "=" + pair.Value); }
+        }
+        string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllLines(temp, lines);
+            if (exists) { File.Replace(temp, path, null); }
+            else { File.Move(temp, path); }
+        }
+        finally
+        {
+            if (File.Exists(temp)) { File.Delete(temp); }
+        }
+        return Parse(lines.ToArray());
+    }
+
     public static void WriteDefault(string path)
     {
-        string[] lines = new string[] {
+        File.WriteAllLines(path, DefaultLines());
+    }
+
+    private static string[] DefaultLines()
+    {
+        return new string[] {
             "# caret-ime-badge 設定ファイル",
             "# 値を変更したらトレイメニューの「設定を再読み込み」を実行してください。",
             "",
             "# バッジの不透明度 (0.1 - 1.0)",
-            "Opacity=0.88",
+            "Opacity=1.0",
             "# バッジを表示し続ける時間 (ミリ秒)",
             "ShowDurationMs=800",
             "# フェードアウトにかける時間 (ミリ秒)",
@@ -118,9 +243,20 @@ public class Settings
             "# キャレットからのバッジ位置オフセット",
             "OffsetX=6",
             "OffsetY=-4",
-            "# バッジの文字サイズ",
-            "FontSize=10"
+            "# 外観 (px)。文字サイズは pt、色は #RRGGBB",
+            "FontName=" + DefaultFont,
+            "FontSize=12",
+            "BadgeWidth=28",
+            "BadgeHeight=28",
+            "CornerRadius=6",
+            "BorderWidth=1",
+            "BorderOpacity=1.0",
+            "Padding=2",
+            "BorderColor=#C0C0C0",
+            "KanaBackground=#000000",
+            "KanaForeground=#FFFFFF",
+            "AlnumBackground=#FFFFFF",
+            "AlnumForeground=#000000"
         };
-        File.WriteAllLines(path, lines);
     }
 }

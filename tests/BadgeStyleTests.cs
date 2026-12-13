@@ -4,23 +4,28 @@ public static class BadgeStyleTests
 {
     public static void Run()
     {
-        TestRunner.AssertEqual("あ", BadgeStyles.For(ImeMode.Hiragana).Glyph, "glyph/hiragana");
-        TestRunner.AssertEqual("ア", BadgeStyles.For(ImeMode.FullKatakana).Glyph, "glyph/fullkana");
-        TestRunner.AssertEqual("ｱ", BadgeStyles.For(ImeMode.HalfKatakana).Glyph, "glyph/halfkana");
-        TestRunner.AssertEqual("Ａ", BadgeStyles.For(ImeMode.FullAlnum).Glyph, "glyph/fullalnum");
-        TestRunner.AssertEqual("A", BadgeStyles.For(ImeMode.HalfAlnum).Glyph, "glyph/halfalnum");
-        TestRunner.AssertEqual("A", BadgeStyles.For(ImeMode.Off).Glyph, "glyph/off");
-        TestRunner.AssertEqual("■", BadgeStyles.For(ImeMode.Unknown).Glyph, "glyph/unknown");
+        Settings s = new Settings();
+        Check(s, ImeMode.Hiragana, "あ", Color.White, Color.Black);
+        Check(s, ImeMode.FullKatakana, "ア", Color.White, Color.Black);
+        Check(s, ImeMode.HalfKatakana, "ｱ", Color.White, Color.Black);
+        Check(s, ImeMode.FullAlnum, "Ａ", Color.Black, Color.White);
+        Check(s, ImeMode.HalfAlnum, "A", Color.Black, Color.White);
+        Check(s, ImeMode.Off, "A", Color.Black, Color.White);
+        Check(s, ImeMode.Unknown, "?", Color.White, Color.DimGray);
 
-        // HalfAlnum と Off は文字が同じなので、色で区別できなければならない
-        Color halfAlnum = BadgeStyles.For(ImeMode.HalfAlnum).Fore;
-        Color off = BadgeStyles.For(ImeMode.Off).Fore;
-        TestRunner.AssertTrue(halfAlnum != off, "color/halfalnum-differs-from-off");
+        Settings custom = Settings.Parse(new string[] {
+            "KanaForeground=#112233", "KanaBackground=#AABBCC",
+            "AlnumForeground=#FF0000", "AlnumBackground=#ffff00"
+        });
+        Check(custom, ImeMode.HalfKatakana, "ｱ", Color.FromArgb(17,34,51), Color.FromArgb(170,187,204));
+        Check(custom, ImeMode.Off, "A", Color.Red, Color.Yellow);
+    }
 
-        // かな系は同色、英数系は同色
-        TestRunner.AssertEqual(BadgeStyles.For(ImeMode.Hiragana).Fore,
-                               BadgeStyles.For(ImeMode.FullKatakana).Fore, "color/kana-group");
-        TestRunner.AssertEqual(BadgeStyles.For(ImeMode.FullAlnum).Fore,
-                               BadgeStyles.For(ImeMode.HalfAlnum).Fore, "color/alnum-group");
+    private static void Check(Settings s, ImeMode mode, string glyph, Color fore, Color back)
+    {
+        BadgeStyle style = BadgeStyles.For(mode, s);
+        TestRunner.AssertEqual(glyph, style.Glyph, "glyph/" + mode);
+        TestRunner.AssertEqual(fore.ToArgb(), style.Fore.ToArgb(), "foreground/" + mode);
+        TestRunner.AssertEqual(back.ToArgb(), style.Background.ToArgb(), "background/" + mode);
     }
 }

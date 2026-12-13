@@ -16,6 +16,11 @@ public static class BadgePlacerTests
         Point r = BadgePlacer.Place(new Rectangle(1900, 300, 1, 20), badge, work, 6, -4);
         TestRunner.AssertEqual(1830, r.X, "place/flip-left-x");
 
+        Settings custom = Settings.Parse(new string[] { "BadgeWidth=90", "BadgeHeight=36" });
+        Size resized = new Size(custom.BadgeWidth, custom.BadgeHeight);
+        Point flipped = BadgePlacer.Place(new Rectangle(1870, 300, 1, 20), resized, work, 6, -4);
+        TestRunner.AssertEqual(new Point(1774, 260), flipped, "place/custom-size");
+
         // 上端: 下へ反転
         Point t = BadgePlacer.Place(new Rectangle(500, 2, 1, 20), badge, work, 6, -4);
         TestRunner.AssertEqual(26, t.Y, "place/flip-down-y");

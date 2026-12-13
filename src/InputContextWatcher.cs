@@ -18,6 +18,7 @@ public class BadgeEventArgs : EventArgs
 public class InputContextWatcher : IDisposable
 {
     private const int MaxImeFailures = 3;
+    private static readonly int OwnProcessId = Process.GetCurrentProcess().Id;
 
     private readonly Timer _timer;
     private readonly BadgeStateMachine _machine;
@@ -108,7 +109,10 @@ public class InputContextWatcher : IDisposable
         s.FocusChanged = _focusHook.ConsumeFocusChanged();
 
         IntPtr fg = NativeMethods.GetForegroundWindow();
-        IntPtr focus = NativeMethods.GetFocusWindow(fg);
+        // 設定画面とそのダイアログでは同一 UI スレッドへのバッジ表示を避ける。
+        int pid;
+        IntPtr focus = NativeMethods.GetFocusWindow(fg, out pid);
+        if (pid == OwnProcessId) { return s; }
 
         Rectangle caret;
         if (!CaretLocator.TryGetCaret(focus, out caret))

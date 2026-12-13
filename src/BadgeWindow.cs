@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.Windows.Forms;
+using System.Runtime.InteropServices;
 
 public class BadgeWindow : Form
 {
@@ -11,8 +12,7 @@ public class BadgeWindow : Form
 
     private readonly Settings _settings;
     private readonly Timer _fadeTimer;
-    private readonly Font _font;
-    private BadgeStyle _style;
+    private IntPtr _bitmap;
     private int _fadeElapsedMs;
 
     protected override CreateParams CreateParams
@@ -42,12 +42,7 @@ public class BadgeWindow : Form
         ShowInTaskbar = false;
         TopMost = true;
         StartPosition = FormStartPosition.Manual;
-        BackColor = BadgeStyles.Background;
-        _font = new Font("Yu Gothic UI", _settings.FontSize, FontStyle.Bold, GraphicsUnit.Point);
-        Font = _font;
-        Size = new Size(38, 24);
-        Opacity = _settings.Opacity;
-        DoubleBuffered = true;
+        Size = new Size(settings.BadgeWidth, settings.BadgeHeight);
 
         _fadeTimer = new Timer();
         _fadeTimer.Interval = 30;
@@ -66,10 +61,18 @@ public class BadgeWindow : Form
     {
         _fadeTimer.Stop();
         _fadeElapsedMs = 0;
-        _style = BadgeStyles.For(mode);
         Location = location;
-        Opacity = _settings.Opacity;
-        Invalidate();
+        using (Graphics target = CreateGraphics())
+        using (Bitmap image = BadgeRenderer.Render(_settings, mode, target.DpiY))
+        {
+            ReleaseBitmap();
+            _bitmap = image.GetHbitmap(Color.FromArgb(0));
+        }
+        if (!Present(_settings.Opacity))
+        {
+            HideNow();
+            return;
+        }
         if (!Visible)
         {
             Show();
@@ -123,29 +126,61 @@ public class BadgeWindow : Form
             HideNow();
             return;
         }
-        Opacity = _settings.Opacity * ratio;
+        if (!Present(_settings.Opacity * ratio)) { HideNow(); }
     }
 
-    protected override void OnPaint(PaintEventArgs e)
+    // Form.Opacity は SetLayeredWindowAttributes を使い、ピクセル単位の透過と併用できない。
+    [StructLayout(LayoutKind.Sequential)]
+    private struct BlendFunction
     {
-        // ShowBadge が一度も呼ばれていないうちに描画要求が来ることがある
-        if (string.IsNullOrEmpty(_style.Glyph))
-        {
-            return;
-        }
-        e.Graphics.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
-        SolidBrush brush = new SolidBrush(_style.Fore);
+        public byte BlendOp, BlendFlags, SourceConstantAlpha, AlphaFormat;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool UpdateLayeredWindow(IntPtr window, IntPtr screen, ref Point position,
+        ref Size size, IntPtr source, ref Point origin, int key, ref BlendFunction blend, int flags);
+
+    [DllImport("gdi32.dll")]
+    private static extern IntPtr CreateCompatibleDC(IntPtr dc);
+
+    [DllImport("gdi32.dll")]
+    private static extern IntPtr SelectObject(IntPtr dc, IntPtr obj);
+
+    [DllImport("gdi32.dll")]
+    private static extern bool DeleteObject(IntPtr obj);
+
+    [DllImport("gdi32.dll")]
+    private static extern bool DeleteDC(IntPtr dc);
+
+    private bool Present(double opacity)
+    {
+        IntPtr dc = CreateCompatibleDC(IntPtr.Zero);
+        if (dc == IntPtr.Zero) { return false; }
+        IntPtr previous = SelectObject(dc, _bitmap);
         try
         {
-            SizeF sz = e.Graphics.MeasureString(_style.Glyph, Font);
-            float x = (Width - sz.Width) / 2f;
-            float y = (Height - sz.Height) / 2f;
-            e.Graphics.DrawString(_style.Glyph, Font, brush, x, y);
+            if (previous == IntPtr.Zero) { return false; }
+            Point position = Location;
+            Point origin = Point.Empty;
+            Size size = BadgeSize;
+            BlendFunction blend = new BlendFunction();
+            blend.SourceConstantAlpha = (byte)Math.Round(255 * opacity);
+            blend.AlphaFormat = 1; // AC_SRC_ALPHA
+            return UpdateLayeredWindow(Handle, IntPtr.Zero, ref position, ref size,
+                dc, ref origin, 0, ref blend, 2); // ULW_ALPHA
         }
         finally
         {
-            brush.Dispose();
+            if (previous != IntPtr.Zero) { SelectObject(dc, previous); }
+            DeleteDC(dc);
         }
+    }
+
+    private void ReleaseBitmap()
+    {
+        if (_bitmap == IntPtr.Zero) { return; }
+        DeleteObject(_bitmap);
+        _bitmap = IntPtr.Zero;
     }
 
     protected override void Dispose(bool disposing)
@@ -153,7 +188,7 @@ public class BadgeWindow : Form
         if (disposing)
         {
             if (_fadeTimer != null) { _fadeTimer.Dispose(); }
-            if (_font != null) { _font.Dispose(); }
+            ReleaseBitmap();
         }
         base.Dispose(disposing);
     }

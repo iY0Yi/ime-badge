@@ -63,13 +63,13 @@ public static class NativeMethods
     /// フォアグラウンドウィンドウのスレッドでフォーカスを持つウィンドウを返す。
     /// 取得できない場合は引数をそのまま返す。
     /// </summary>
-    public static IntPtr GetFocusWindow(IntPtr foreground)
+    public static IntPtr GetFocusWindow(IntPtr foreground, out int processId)
     {
+        processId = 0;
         if (foreground == IntPtr.Zero)
         {
             return IntPtr.Zero;
         }
-        int processId;
         int threadId = GetWindowThreadProcessId(foreground, out processId);
         GUITHREADINFO gti = new GUITHREADINFO();
         gti.cbSize = Marshal.SizeOf(typeof(GUITHREADINFO));

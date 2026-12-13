@@ -14,6 +14,7 @@ public class TrayApp : IDisposable
     private BadgeWindow _badge;
     private InputContextWatcher _watcher;
     private bool _paused;
+    private SettingsForm _editor;
 
     public TrayApp(string settingsPath)
     {
@@ -45,6 +46,7 @@ public class TrayApp : IDisposable
         menu.Items.Add(_pauseItem);
         menu.Items.Add(new ToolStripSeparator());
 
+        menu.Items.Add("外観設定…", null, OnAppearance);
         ToolStripMenuItem openItem = new ToolStripMenuItem("設定ファイルを開く");
         openItem.Click += OnOpenSettings;
         menu.Items.Add(openItem);
@@ -142,6 +144,20 @@ public class TrayApp : IDisposable
         }
     }
 
+    private void OnAppearance(object sender, EventArgs e)
+    {
+        if (_editor == null || _editor.IsDisposed)
+        {
+            _editor = new SettingsForm(_settings, _settingsPath, ApplySettings);
+            _editor.Show();
+        }
+        if (_editor.WindowState == FormWindowState.Minimized)
+        {
+            _editor.WindowState = FormWindowState.Normal;
+        }
+        _editor.Activate();
+    }
+
     private void OnOpenSettings(object sender, EventArgs e)
     {
         try
@@ -157,7 +173,12 @@ public class TrayApp : IDisposable
 
     private void OnReloadSettings(object sender, EventArgs e)
     {
-        _settings = Settings.Load(_settingsPath);
+        ApplySettings(Settings.Load(_settingsPath));
+    }
+
+    private void ApplySettings(Settings settings)
+    {
+        _settings = settings;
         TearDownPipeline();
         BuildPipeline();
     }
@@ -170,6 +191,7 @@ public class TrayApp : IDisposable
 
     public void Dispose()
     {
+        if (_editor != null) { _editor.Dispose(); }
         TearDownPipeline();
         if (_icon != null)
         {

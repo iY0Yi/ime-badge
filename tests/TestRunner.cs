@@ -39,8 +39,10 @@ public static class TestRunner
         Reset();
         ImeDecoderTests.Run();
         BadgeStyleTests.Run();
+        BadgeRendererTests.Run();
         BadgePlacerTests.Run();
         SettingsTests.Run();
+        SettingsFormTests.Run();
         BadgeStateMachineTests.Run();
         CaretLocatorTests.Run();
         Console.WriteLine("ran=" + _total + " failures=" + _failures);
