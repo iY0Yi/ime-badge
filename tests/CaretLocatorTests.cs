@@ -56,5 +56,27 @@ public static class CaretLocatorTests
             !CaretLocator.ChooseCaret(false, Rectangle.Empty, false, Rectangle.Empty, out got),
             "choose/both-absent");
         TestRunner.AssertEqual(Rectangle.Empty, got, "choose/both-absent-rect-empty");
+
+        var search = new System.Windows.Rect(3179, 625, 386, 32);
+        TestRunner.AssertTrue(CaretLocator.ExplorerAnchor("FileExplorerSearchBox", search, out got),
+            "explorer/empty-search");
+        TestRunner.AssertEqual(new Rectangle(3179, 625, 1, 32), got, "explorer/search-anchor");
+        var address = new System.Windows.Rect(-900, 40, 938, 32);
+        TestRunner.AssertTrue(CaretLocator.ExplorerAnchor("PART_AutoSuggestBox", address, out got),
+            "explorer/selected-path");
+        TestRunner.AssertEqual(new Rectangle(-900, 40, 1, 32), got, "explorer/address-left-monitor");
+        TestRunner.AssertTrue(!CaretLocator.ExplorerAnchor("TextBox", search, out got),
+            "explorer/unknown-parent");
+        TestRunner.AssertEqual(Rectangle.Empty, got, "explorer/no-stale-anchor");
+        TestRunner.AssertTrue(!CaretLocator.ExplorerAnchor("FileExplorerSearchBox", System.Windows.Rect.Empty, out got),
+            "explorer/empty-bounds");
+        TestRunner.AssertTrue(!CaretLocator.ExplorerAnchor("PART_AutoSuggestBox", new System.Windows.Rect(0, 5, 0, 32), out got),
+            "explorer/collapsed");
+        TestRunner.AssertTrue(!CaretLocator.ExplorerAnchor("FileExplorerSearchBox",
+            new System.Windows.Rect(double.NaN, 5, 386, 32), out got), "explorer/invalid-coordinate");
+        TestRunner.AssertTrue(!CaretLocator.ExplorerAnchor("PART_AutoSuggestBox",
+            new System.Windows.Rect(0, 5, 938, double.PositiveInfinity), out got), "explorer/infinite-height");
+        TestRunner.AssertTrue(!CaretLocator.ExplorerAnchor("FileExplorerSearchBox",
+            new System.Windows.Rect(0, int.MaxValue - 10, 386, 32), out got), "explorer/bottom-overflow");
     }
 }

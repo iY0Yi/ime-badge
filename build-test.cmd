@@ -4,7 +4,9 @@ cd /d "%~dp0"
 set CSC=C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe
 set GAC=C:\Windows\Microsoft.NET\assembly\GAC_MSIL
 if not exist build mkdir build
-"%CSC%" /nologo /codepage:65001 /target:exe /platform:x64 /out:build\selftest.exe ^
+set OPTIONS=/out:build\selftest.exe
+if /i "%~1"=="probe" set OPTIONS=/out:build\caret-probe.exe /define:CARET_PROBE /main:CaretProbe /win32manifest:app.manifest
+"%CSC%" /nologo /codepage:65001 /target:exe /platform:x64 %OPTIONS% ^
   /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll ^
   /r:Accessibility.dll ^
   /r:"%GAC%\UIAutomationClient\v4.0_4.0.0.0__31bf3856ad364e35\UIAutomationClient.dll" ^

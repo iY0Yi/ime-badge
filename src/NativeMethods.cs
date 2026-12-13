@@ -35,6 +35,15 @@ public static class NativeMethods
     [DllImport("user32.dll")]
     public static extern IntPtr GetForegroundWindow();
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(IntPtr hwnd, System.Text.StringBuilder name, int length);
+
+    public static bool HasClass(IntPtr hwnd, string expected)
+    {
+        var name = new System.Text.StringBuilder(expected.Length + 2);
+        return GetClassName(hwnd, name, name.Capacity) == expected.Length && name.ToString() == expected;
+    }
+
     [DllImport("user32.dll")]
     public static extern int GetWindowThreadProcessId(IntPtr hWnd, out int processId);
 

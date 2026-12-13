@@ -54,13 +54,63 @@ public static class CaretLocator
     {
         Rectangle msaa;
         bool msaaOk = TryMsaaCaret(hwndFocus, out msaa);
-        Rectangle uia = Rectangle.Empty;
-        bool uiaOk = false;
-        if (!msaaOk)
+#if CARET_PROBE
+        if (msaaOk) { CaretProbe.Msaa = CaretProbe.Describe(msaa); }
+#endif
+        if (msaaOk)
         {
-            uiaOk = TryUiaCaret(out uia);
+            return ChooseCaret(true, msaa, false, Rectangle.Empty, out rect);
         }
-        return ChooseCaret(msaaOk, msaa, uiaOk, uia, out rect);
+        AutomationElement focused;
+        Rectangle uia;
+        bool uiaOk = TryUiaCaret(out uia, out focused);
+#if CARET_PROBE
+        CaretProbe.Uia = uiaOk ? CaretProbe.Describe(uia) : "missing";
+#endif
+        if (ChooseCaret(false, msaa, uiaOk, uia, out rect)) { return true; }
+        return TryExplorerAnchor(hwndFocus, focused, out rect);
+    }
+
+    // 空欄やパス全選択では文字単位の矩形が得られない。対象を Explorer の
+    // 2 つの編集欄に限定し、候補リストを含まない TextBox 自体を基準にする。
+    private static bool TryExplorerAnchor(IntPtr hwndFocus, AutomationElement edit, out Rectangle rect)
+    {
+        rect = Rectangle.Empty;
+        if (edit == null || !NativeMethods.HasClass(hwndFocus, "InputSiteWindowClass")) { return false; }
+        IntPtr window = NativeMethods.GetForegroundWindow();
+        if (!NativeMethods.HasClass(window, "CabinetWClass")) { return false; }
+        try
+        {
+            int pid;
+            if (NativeMethods.GetFocusWindow(window, out pid) != hwndFocus ||
+                edit.Current.ProcessId != pid || edit.Current.ControlType != ControlType.Edit ||
+                !edit.Current.HasKeyboardFocus || !edit.Current.IsEnabled || edit.Current.IsOffscreen)
+            {
+                return false;
+            }
+            AutomationElement parent = TreeWalker.ControlViewWalker.GetParent(edit);
+            if (parent == null || parent.Current.ClassName != "AutoSuggestBox") { return false; }
+            string id = parent.Current.AutomationId;
+            System.Windows.Rect bounds = edit.Current.BoundingRectangle;
+            return window == NativeMethods.GetForegroundWindow() && ExplorerAnchor(id, bounds, out rect);
+        }
+        catch (Exception) { return false; } // フォーカス移動中に要素が消える場合がある
+    }
+
+    internal static bool ExplorerAnchor(string parentId, System.Windows.Rect bounds, out Rectangle rect)
+    {
+        rect = Rectangle.Empty;
+        if (parentId != "FileExplorerSearchBox" && parentId != "PART_AutoSuggestBox") { return false; }
+        // UIA の座標は double。NaN や無限大を除外し、画面端での反転に使う
+        // Rectangle.Bottom も int の範囲に収める。
+        if (!(bounds.Width >= 1 && bounds.Height >= 1 && bounds.Height <= int.MaxValue &&
+              bounds.Left >= int.MinValue && bounds.Right <= int.MaxValue &&
+              bounds.Top >= int.MinValue && bounds.Bottom <= int.MaxValue))
+        {
+            return false;
+        }
+        rect = new Rectangle((int)bounds.X, (int)bounds.Y, 1, (int)bounds.Height);
+        return true;
     }
 
     /// <summary>MSAA の生の結果。妥当性判定は行わない。</summary>
@@ -87,8 +137,15 @@ public static class CaretLocator
             }
             int x, y, w, h;
             ia.accLocation(out x, out y, out w, out h, (object)0);
+#if CARET_PROBE
+            try { CaretProbe.State = Convert.ToInt32(ia.get_accState(0)).ToString("X"); }
+            catch (Exception) { } // 診断の失敗で矩形を捨てない
+#endif
             if (x == 0 && y == 0 && w == 0 && h == 0)
             {
+#if CARET_PROBE
+                CaretProbe.Msaa = "all-zero";
+#endif
                 return false;
             }
             rect = new Rectangle(x, y, w, h);
@@ -103,10 +160,17 @@ public static class CaretLocator
     /// <summary>UIA の生の結果。妥当性判定は行わない。</summary>
     public static bool TryUiaCaret(out Rectangle rect)
     {
+        AutomationElement focused;
+        return TryUiaCaret(out rect, out focused);
+    }
+
+    private static bool TryUiaCaret(out Rectangle rect, out AutomationElement el)
+    {
         rect = Rectangle.Empty;
+        el = null;
         try
         {
-            AutomationElement el = AutomationElement.FocusedElement;
+            el = AutomationElement.FocusedElement;
             if (el == null)
             {
                 return false;
@@ -114,8 +178,14 @@ public static class CaretLocator
             object pattern;
             if (!el.TryGetCurrentPattern(TextPattern.Pattern, out pattern))
             {
+#if CARET_PROBE
+                CaretProbe.TextPattern = "no";
+#endif
                 return false;
             }
+#if CARET_PROBE
+            CaretProbe.TextPattern = "yes";
+#endif
             TextPattern tp = pattern as TextPattern;
             if (tp == null)
             {

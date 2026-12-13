@@ -69,6 +69,9 @@ public class InputContextWatcher : IDisposable
     {
         Sample s = Read();
         BadgeAction action = _machine.Next(s, _clock.ElapsedMilliseconds);
+#if CARET_PROBE
+        CaretProbe.Report(s, action);
+#endif
         switch (action)
         {
             case BadgeAction.Show:
@@ -113,6 +116,9 @@ public class InputContextWatcher : IDisposable
         // 設定画面とそのダイアログでは同一 UI スレッドへのバッジ表示を避ける。
         int pid;
         IntPtr focus = NativeMethods.GetFocusWindow(fg, out pid);
+#if CARET_PROBE
+        if (!CaretProbe.Begin(pid)) { return s; }
+#endif
         if (pid == OwnProcessId) { return s; }
 
         Rectangle caret;
