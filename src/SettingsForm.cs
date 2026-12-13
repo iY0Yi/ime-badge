@@ -9,6 +9,12 @@ internal sealed class SettingsForm : Form
     private readonly Button _kanaBg, _kanaFg, _alphaBg, _alphaFg, _line;
     private readonly ComboBox _font = new ComboBox();
     private readonly Panel _preview = new PreviewPanel();
+    private readonly TabPage _appearance = new TabPage("外観");
+    private readonly TabPage _behavior = new TabPage("表示動作");
+    private readonly CheckBox _always = new CheckBox { Text = "常時表示", AutoSize = true };
+    private readonly NumericUpDown _duration, _fade, _threshold, _x, _y;
+    private readonly System.Collections.Generic.Dictionary<ImeMode, CheckBox> _modes =
+        new System.Collections.Generic.Dictionary<ImeMode, CheckBox>();
     private bool _updating;
 
     private sealed class PreviewPanel : Panel
@@ -18,7 +24,7 @@ internal sealed class SettingsForm : Form
 
     public SettingsForm(Settings current, string path, Action<Settings> apply)
     {
-        Text = "外観設定  —  caret-ime-badge";
+        Text = "設定  —  caret-ime-badge";
         Font = SystemFonts.MessageBoxFont;
         AutoScaleDimensions = new SizeF(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -26,14 +32,19 @@ internal sealed class SettingsForm : Form
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         AutoScroll = true;
-        ClientSize = new Size(600, 598);
+        ClientSize = new Size(608, 628);
+        TabControl tabs = new TabControl();
+        tabs.SetBounds(0, 0, 608, 562);
+        tabs.TabPages.Add(_appearance);
+        tabs.TabPages.Add(_behavior);
+        Controls.Add(tabs);
 
         Caption("日本語", 20, 12);
         Caption("英語", 308, 12);
         _preview.SetBounds(20, 38, 560, 272);
         _preview.BackColor = Color.FromArgb(224, 228, 233);
         _preview.Paint += PaintSamples;
-        Controls.Add(_preview);
+        _appearance.Controls.Add(_preview);
         _kanaBg = Swatch("背景", 20, 320, "日本語");
         _kanaFg = Swatch("文字", 160, 320, "日本語");
         _alphaBg = Swatch("背景", 308, 320, "英語");
@@ -55,20 +66,46 @@ internal sealed class SettingsForm : Form
             using (family) { _font.Items.Add(family.Name); }
         }
         _font.SelectedIndexChanged += Changed;
-        Controls.Add(_font);
+        _appearance.Controls.Add(_font);
         _opacity = Number("全体の不透明度 (%)", 20, 502, 10, 100, 2, 144);
         Caption("角丸・枠幅・余白の上限はサイズに応じて変わります。", 308, 502);
 
-        Button reset = Command("初期値に戻す", 20, 544, 132);
-        reset.Click += delegate { Populate(new Settings()); };
-        Button save = Command("保存", 356, 544, 104);
-        Button cancel = Command("キャンセル", 472, 544, 108);
+        _always.Location = new Point(24, 22);
+        _behavior.Controls.Add(_always);
+        Caption("入力中もキャレットに追従します。", 150, 18, _behavior);
+        _duration = BehaviorNumber("表示時間 (ms)", 24, 66, 0);
+        _fade = BehaviorNumber("フェード時間 (ms)", 312, 66, 0);
+        _threshold = BehaviorNumber("移動しきい値 (px)", 24, 110, 0);
+        Caption("0 で移動による非表示を無効にします。", 312, 110, _behavior);
+        _always.CheckedChanged += delegate {
+            _duration.Enabled = _fade.Enabled = _threshold.Enabled = !_always.Checked;
+        };
+        Caption("キャレットからの位置", 24, 178, _behavior);
+        _x = BehaviorNumber("横方向 (px)", 24, 218, int.MinValue);
+        _y = BehaviorNumber("縦方向 (px)", 312, 218, int.MinValue);
+        Caption("キャレットの左上を基準に、バッジの左下を右・下が正の方向にずらします。", 24, 252, _behavior);
+        Caption("表示する入力モード", 24, 316, _behavior);
+        AddMode(global::ImeMode.Hiragana, "ひらがな（あ）", 24, 360);
+        AddMode(global::ImeMode.FullKatakana, "全角カタカナ（ア）", 24, 400);
+        AddMode(global::ImeMode.HalfKatakana, "半角カタカナ（ｱ）", 24, 440);
+        AddMode(global::ImeMode.Off, "直接入力（A）", 312, 360);
+        AddMode(global::ImeMode.FullAlnum, "全角英数（Ａ）", 312, 400);
+        AddMode(global::ImeMode.HalfAlnum, "半角英数（A）", 312, 440);
+        AddMode(global::ImeMode.Unknown, "状態不明（?）", 312, 480);
+
+        Button reset = Command("このタブを初期値に戻す", 20, 578, 192);
+        reset.Click += delegate {
+            if (tabs.SelectedTab == _appearance) { Populate(new Settings()); }
+            else { PopulateBehavior(new Settings()); }
+        };
+        Button save = Command("保存", 356, 578, 104);
+        Button cancel = Command("キャンセル", 472, 578, 108);
         AcceptButton = save;
         CancelButton = cancel;
         cancel.Click += delegate { Close(); };
         save.Click += delegate {
             Settings saved;
-            try { saved = Draft().SaveAppearance(path); }
+            try { saved = Draft().SaveEditor(path, current); }
             catch (Exception ex)
             {
                 MessageBox.Show(this, "設定を保存できませんでした。\n" + ex.Message,
@@ -79,25 +116,51 @@ internal sealed class SettingsForm : Form
             Close();
         };
         Populate(current);
+        PopulateBehavior(current);
     }
 
-    private void Caption(string text, int x, int y)
+    private NumericUpDown BehaviorNumber(string label, int x, int y, int min)
     {
-        Controls.Add(new Label { Text = text, AutoSize = true, Left = x, Top = y + 4 });
+        return Number(label, x, y, min, int.MaxValue, 0, 136, _behavior);
     }
 
-    private Button Command(string text, int x, int y, int width)
+    private void AddMode(ImeMode mode, string text, int x, int y)
+    {
+        CheckBox box = new CheckBox { Text = text, AutoSize = true, Left = x, Top = y };
+        _behavior.Controls.Add(box);
+        _modes.Add(mode, box);
+    }
+
+    private void PopulateBehavior(Settings s)
+    {
+        _updating = true;
+        _always.Checked = s.AlwaysVisible;
+        _duration.Value = s.ShowDurationMs;
+        _fade.Value = s.FadeDurationMs;
+        _threshold.Value = s.CaretMoveThresholdPx;
+        _x.Value = s.OffsetX;
+        _y.Value = s.OffsetY;
+        foreach (var pair in _modes) { pair.Value.Checked = !s.HiddenModes.Contains(pair.Key); }
+        _updating = false;
+    }
+
+    private void Caption(string text, int x, int y, Control page = null)
+    {
+        (page ?? _appearance).Controls.Add(new Label { Text = text, AutoSize = true, Left = x, Top = y + 4 });
+    }
+
+    private Button Command(string text, int x, int y, int width, Control page = null)
     {
         Button button = new Button { Text = text };
         button.SetBounds(x, y, width, 32);
-        Controls.Add(button);
+        (page ?? this).Controls.Add(button);
         return button;
     }
 
     private Button Swatch(string label, int x, int y, string group = "")
     {
         Caption(label, x, y);
-        Button button = Command("", x + 40, y - 3, 88);
+        Button button = Command("", x + 40, y - 3, 88, _appearance);
         button.AccessibleName = group + label;
         button.FlatStyle = FlatStyle.Flat;
         button.FlatAppearance.BorderColor = Color.Gray;
@@ -121,15 +184,15 @@ internal sealed class SettingsForm : Form
     }
 
     private NumericUpDown Number(string label, int x, int y, int min, int max,
-        int digits = 0, int offset = 62)
+        int digits = 0, int offset = 62, Control page = null)
     {
-        Caption(label, x, y);
+        Caption(label, x, y, page);
         NumericUpDown n = new NumericUpDown {
             Minimum = min, Maximum = max, DecimalPlaces = digits, AccessibleName = label
         };
-        n.SetBounds(x + offset, y, digits > 0 && offset > 62 ? 90 : 68, 26);
+        n.SetBounds(x + offset, y, page == _behavior ? 126 : offset > 62 ? 90 : 68, 26);
         n.ValueChanged += Changed;
-        Controls.Add(n);
+        (page ?? _appearance).Controls.Add(n);
         return n;
     }
 
@@ -178,7 +241,10 @@ internal sealed class SettingsForm : Form
 
     internal Settings Draft()
     {
-        return new Settings {
+        Settings draft = new Settings {
+            AlwaysVisible = _always.Checked, ShowDurationMs = (int)_duration.Value,
+            FadeDurationMs = (int)_fade.Value, CaretMoveThresholdPx = (int)_threshold.Value,
+            OffsetX = (int)_x.Value, OffsetY = (int)_y.Value,
             BadgeWidth = (int)_width.Value, BadgeHeight = (int)_height.Value,
             CornerRadius = (int)_radius.Value, BorderWidth = (int)_border.Value,
             BorderOpacity = (double)(_borderOpacity.Value / 100),
@@ -188,6 +254,11 @@ internal sealed class SettingsForm : Form
             KanaBackground = _kanaBg.BackColor, KanaForeground = _kanaFg.BackColor,
             AlnumBackground = _alphaBg.BackColor, AlnumForeground = _alphaFg.BackColor
         };
+        foreach (var pair in _modes)
+        {
+            if (!pair.Value.Checked) { draft.HiddenModes.Add(pair.Key); }
+        }
+        return draft;
     }
 
     private void PaintSamples(object sender, PaintEventArgs e)

@@ -11,6 +11,8 @@ public class Settings
     public int ShowDurationMs = 800;
     public int FadeDurationMs = 200;
     public int CaretMoveThresholdPx = 2;
+    public bool AlwaysVisible;
+    public readonly HashSet<ImeMode> HiddenModes = new HashSet<ImeMode>();
     public int PollIntervalMs = 120;
     public int OffsetX = 6;
     public int OffsetY = -4;
@@ -88,6 +90,22 @@ public class Settings
         int iv;
         double dv;
         float fv;
+        bool enabled;
+        if (key == "AlwaysVisible")
+        {
+            if (bool.TryParse(val, out enabled)) { s.AlwaysVisible = enabled; }
+            return;
+        }
+        if (key.StartsWith("Show", StringComparison.Ordinal) && bool.TryParse(val, out enabled))
+        {
+            foreach (ImeMode mode in Enum.GetValues(typeof(ImeMode)))
+            {
+                if (key != "Show" + mode) { continue; }
+                if (enabled) { s.HiddenModes.Remove(mode); }
+                else { s.HiddenModes.Add(mode); }
+                return;
+            }
+        }
         switch (key)
         {
             case "Opacity":
@@ -165,7 +183,7 @@ public class Settings
         return "#" + (color.ToArgb() & 0xffffff).ToString("X6");
     }
 
-    public Settings SaveAppearance(string path)
+    public Settings SaveEditor(string path, Settings original)
     {
         CultureInfo inv = CultureInfo.InvariantCulture;
         Dictionary<string, string> values = new Dictionary<string, string> {
@@ -185,6 +203,26 @@ public class Settings
             { "AlnumForeground", ColorValue(AlnumForeground) }
         };
         bool exists = File.Exists(path);
+        // 既存 INI の外部編集を保持する。再作成時は既定値との差分を反映し、
+        // 画面で編集できない監視間隔も元の設定から復元する。
+        if (!exists)
+        {
+            values["PollIntervalMs"] = original.PollIntervalMs.ToString(inv);
+            original = new Settings();
+        }
+        if (ShowDurationMs != original.ShowDurationMs) { values["ShowDurationMs"] = ShowDurationMs.ToString(inv); }
+        if (FadeDurationMs != original.FadeDurationMs) { values["FadeDurationMs"] = FadeDurationMs.ToString(inv); }
+        if (CaretMoveThresholdPx != original.CaretMoveThresholdPx) { values["CaretMoveThresholdPx"] = CaretMoveThresholdPx.ToString(inv); }
+        if (OffsetX != original.OffsetX) { values["OffsetX"] = OffsetX.ToString(inv); }
+        if (OffsetY != original.OffsetY) { values["OffsetY"] = OffsetY.ToString(inv); }
+        if (AlwaysVisible != original.AlwaysVisible) { values["AlwaysVisible"] = AlwaysVisible.ToString(); }
+        foreach (ImeMode mode in Enum.GetValues(typeof(ImeMode)))
+        {
+            if (HiddenModes.Contains(mode) != original.HiddenModes.Contains(mode))
+            {
+                values["Show" + mode] = (!HiddenModes.Contains(mode)).ToString();
+            }
+        }
         // 読み取りに失敗したファイルを既定値で上書きしない。
         List<string> lines = new List<string>(exists
             ? File.ReadAllLines(path, new UTF8Encoding(false, true)) : DefaultLines());
@@ -236,8 +274,17 @@ public class Settings
             "ShowDurationMs=800",
             "# フェードアウトにかける時間 (ミリ秒)",
             "FadeDurationMs=200",
-            "# 入力開始とみなすキャレット移動量 (ピクセル)",
+            "# 入力開始とみなすキャレット移動量 (ピクセル、0 で移動判定なし)",
             "CaretMoveThresholdPx=2",
+            "# 常時表示とモード別の表示可否",
+            "AlwaysVisible=False",
+            "ShowOff=True",
+            "ShowHiragana=True",
+            "ShowFullKatakana=True",
+            "ShowHalfKatakana=True",
+            "ShowFullAlnum=True",
+            "ShowHalfAlnum=True",
+            "ShowUnknown=True",
             "# ポーリング間隔 (ミリ秒)",
             "PollIntervalMs=120",
             "# キャレットからのバッジ位置オフセット",

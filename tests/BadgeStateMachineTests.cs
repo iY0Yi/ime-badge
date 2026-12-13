@@ -19,6 +19,37 @@ public static class BadgeStateMachineTests
 
     public static void Run()
     {
+        var zero = new BadgeStateMachine(0, 800);
+        zero.Next(S(true, 10, 10, ImeMode.Off), 0);
+        TestRunner.AssertEqual(BadgeAction.Move, zero.Next(S(true, 10, 10, ImeMode.Off), 100), "zero/still");
+        TestRunner.AssertEqual(BadgeAction.Move, zero.Next(S(true, 300, 100, ImeMode.Off), 799), "zero/follow");
+        TestRunner.AssertEqual(BadgeAction.Fade, zero.Next(S(true, 300, 100, ImeMode.Off), 800), "zero/timeout");
+        TestRunner.AssertEqual(BadgeAction.HideNow, zero.Next(S(false, 0, 0, ImeMode.Off), 801), "fade/caret-lost");
+
+        var options = new Settings { AlwaysVisible = true, ShowDurationMs = 0 };
+        options.HiddenModes.Add(ImeMode.Off);
+        var always = new BadgeStateMachine(options);
+        Sample excluded = S(true, 10, 10, ImeMode.Off, true);
+        Sample kana = S(true, 10, 10, ImeMode.Hiragana);
+        TestRunner.AssertEqual(BadgeAction.None, always.Next(excluded, 0), "always/excluded-first");
+        TestRunner.AssertEqual(BadgeAction.Show, always.Next(kana, 1), "always/enter");
+        TestRunner.AssertEqual(BadgeAction.Move, always.Next(S(true, 600, 200, ImeMode.Hiragana), 9000), "always/follow");
+        TestRunner.AssertEqual(BadgeAction.HideNow, always.Next(excluded, 9001), "always/excluded-beats-focus");
+        TestRunner.AssertEqual(BadgeAction.None, always.Next(excluded, 9002), "always/still-excluded");
+        TestRunner.AssertEqual(BadgeAction.Show, always.Next(kana, 9003), "always/return");
+        TestRunner.AssertEqual(BadgeAction.HideNow, always.Next(new Sample(), 9004), "always/lost");
+        TestRunner.AssertEqual(BadgeAction.Show, always.Next(kana, 9005), "always/refocus");
+        always.Reset();
+        TestRunner.AssertTrue(!always.IsShown, "always/paused");
+        TestRunner.AssertEqual(BadgeAction.Show, always.Next(kana, 9006), "always/resume");
+
+        options.AlwaysVisible = false;
+        var brief = new BadgeStateMachine(options);
+        brief.Next(kana, 0);
+        TestRunner.AssertEqual(BadgeAction.Fade, brief.Next(kana, 1), "brief/zero-duration");
+        TestRunner.AssertEqual(BadgeAction.HideNow, brief.Next(excluded, 2), "brief/excluded-during-fade");
+        TestRunner.AssertEqual(BadgeAction.Show, brief.Next(kana, 3), "brief/return");
+
         BadgeStateMachine m = new BadgeStateMachine(2, 800);
         long t = 1000;
 

@@ -13,7 +13,7 @@ public class BadgeWindow : Form
     private readonly Settings _settings;
     private readonly Timer _fadeTimer;
     private IntPtr _bitmap;
-    private int _fadeElapsedMs;
+    private long _fadeElapsedMs;
 
     protected override CreateParams CreateParams
     {

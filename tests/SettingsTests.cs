@@ -4,7 +4,7 @@ using System.IO;
 
 public static class SettingsTests
 {
-    private static void AppearanceRoundTrip()
+    private static void EditorRoundTrip()
     {
         string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".ini");
         try
@@ -17,12 +17,12 @@ public static class SettingsTests
                 AlnumBackground = Color.Beige, AlnumForeground = Color.Maroon,
                 BorderColor = Color.FromArgb(1, 2, 3)
             };
-            draft.SaveAppearance(path);
+            draft.SaveEditor(path, new Settings());
             TestRunner.AssertEqual(99, Settings.Load(path).BadgeWidth, "save/create");
             File.WriteAllLines(path, new string[] {
                 "; コメント", "OffsetX = -17", "Other=a=b", "Opacity = 0.8", "Opacity=1"
             });
-            Settings applied = draft.SaveAppearance(path);
+            Settings applied = draft.SaveEditor(path, new Settings());
             Settings loaded = Settings.Load(path);
             TestRunner.AssertTrue(File.ReadAllText(path).Contains("; コメント"), "save/comment");
             TestRunner.AssertTrue(File.ReadAllText(path).Contains("Other=a=b"), "save/unknown");
@@ -43,15 +43,43 @@ public static class SettingsTests
             TestRunner.AssertEqual(draft.AlnumBackground.ToArgb(), loaded.AlnumBackground.ToArgb(), "save/alnum-bg");
             TestRunner.AssertEqual(draft.AlnumForeground.ToArgb(), loaded.AlnumForeground.ToArgb(), "save/alnum-fg");
             TestRunner.AssertEqual(draft.BorderColor.ToArgb(), loaded.BorderColor.ToArgb(), "save/line");
+            draft.AlwaysVisible = true;
+            draft.ShowDurationMs = 350;
+            draft.FadeDurationMs = 0;
+            draft.CaretMoveThresholdPx = 0;
+            draft.OffsetY = -70;
+            foreach (ImeMode mode in Enum.GetValues(typeof(ImeMode))) { draft.HiddenModes.Add(mode); }
+            draft.SaveEditor(path, new Settings());
+            Settings behavior = Settings.Load(path);
+            TestRunner.AssertTrue(behavior.AlwaysVisible, "save/always");
+            TestRunner.AssertEqual(350, behavior.ShowDurationMs, "save/duration");
+            TestRunner.AssertEqual(0, behavior.FadeDurationMs, "save/no-fade");
+            TestRunner.AssertEqual(0, behavior.CaretMoveThresholdPx, "save/no-threshold");
+            TestRunner.AssertEqual(-17, behavior.OffsetX, "save/keep-external");
+            TestRunner.AssertEqual(-70, behavior.OffsetY, "save/y");
+            TestRunner.AssertTrue(behavior.HiddenModes.SetEquals(draft.HiddenModes), "save/all-excluded");
+            // 設定画面を開いた後に INI がなくなっても、編集中の値から復元する。
+            behavior.PollIntervalMs = 75;
+            File.Delete(path);
+            Settings restored = draft.SaveEditor(path, behavior);
+            TestRunner.AssertTrue(restored.AlwaysVisible, "save/recreate-always");
+            TestRunner.AssertEqual(350, restored.ShowDurationMs, "save/recreate-duration");
+            TestRunner.AssertTrue(Settings.Load(path).HiddenModes.SetEquals(draft.HiddenModes), "save/recreate-modes");
+            TestRunner.AssertEqual(75, restored.PollIntervalMs, "save/recreate-poll");
+            draft.HiddenModes.Clear();
+            draft.AlwaysVisible = false;
+            draft.SaveEditor(path, behavior);
+            TestRunner.AssertEqual(0, Settings.Load(path).HiddenModes.Count, "save/show-all");
+            TestRunner.AssertTrue(!Settings.Load(path).AlwaysVisible, "save/normal");
             bool failed = false;
             using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read))
             {
-                try { new Settings().SaveAppearance(path); }
+                try { new Settings().SaveEditor(path, new Settings()); }
                 catch (IOException) { failed = true; }
             }
             TestRunner.AssertTrue(failed, "save/locked");
             TestRunner.AssertEqual(99, Settings.Load(path).BadgeWidth, "save/unchanged");
-            new Settings().SaveAppearance(path);
+            new Settings().SaveEditor(path, new Settings());
             TestRunner.AssertEqual(28, Settings.Load(path).BadgeWidth, "save/retry");
         }
         finally { File.Delete(path); }
@@ -59,7 +87,7 @@ public static class SettingsTests
 
     public static void Run()
     {
-        AppearanceRoundTrip();
+        EditorRoundTrip();
         TestRunner.AssertEqual(1.0, Settings.Parse(new string[] { "Opacity=0.5" }).BorderOpacity, "border/legacy");
         TestRunner.AssertEqual(0.0, Settings.Parse(new string[] { "BorderOpacity=-1" }).BorderOpacity, "border/min");
         TestRunner.AssertEqual(1.0, Settings.Parse(new string[] { "BorderOpacity=2" }).BorderOpacity, "border/max");
@@ -67,6 +95,10 @@ public static class SettingsTests
         // 空入力なら全て既定値
         Settings d = Settings.Parse(new string[0]);
         TestRunner.AssertEqual(1.0, d.Opacity, "settings/default-opacity");
+        TestRunner.AssertTrue(!d.AlwaysVisible && d.HiddenModes.Count == 0, "settings/old-behavior");
+        Settings modes = Settings.Parse(new string[] { "ShowOff=false", "ShowOff=invalid",
+            "ShowHalfAlnum=False", "ShowHalfAlnum=true", "AlwaysVisible=invalid" });
+        TestRunner.AssertTrue(!modes.AlwaysVisible && modes.HiddenModes.SetEquals(new[] { ImeMode.Off }), "settings/modes");
         TestRunner.AssertEqual(800, d.ShowDurationMs, "settings/default-show");
         TestRunner.AssertEqual(200, d.FadeDurationMs, "settings/default-fade");
         TestRunner.AssertEqual(2, d.CaretMoveThresholdPx, "settings/default-threshold");

@@ -8,16 +8,16 @@ public static class BadgePlacer
     /// </summary>
     public static Point Place(Rectangle caret, Size badge, Rectangle workArea, int offsetX, int offsetY)
     {
-        int x = caret.X + offsetX;
-        int y = caret.Y - badge.Height + offsetY;
+        long x = (long)caret.X + offsetX;
+        long y = (long)caret.Y - badge.Height + offsetY;
 
         if (x + badge.Width > workArea.Right)
         {
-            x = caret.X - badge.Width - offsetX;
+            x = (long)caret.X - badge.Width - offsetX;
         }
         if (y < workArea.Top)
         {
-            y = caret.Bottom - offsetY;
+            y = (long)caret.Bottom - offsetY;
         }
 
         if (x < workArea.Left) { x = workArea.Left; }
@@ -25,6 +25,6 @@ public static class BadgePlacer
         if (x + badge.Width > workArea.Right) { x = workArea.Right - badge.Width; }
         if (y + badge.Height > workArea.Bottom) { y = workArea.Bottom - badge.Height; }
 
-        return new Point(x, y);
+        return new Point((int)x, (int)y);
     }
 }

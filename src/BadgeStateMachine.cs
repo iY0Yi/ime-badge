@@ -19,8 +19,7 @@ public enum BadgeAction
 /// </summary>
 public class BadgeStateMachine
 {
-    private readonly int _moveThresholdPx;
-    private readonly int _showDurationMs;
+    private readonly Settings _settings;
     private bool _hasPrev;
     private Sample _prev;
     private bool _shown;
@@ -29,8 +28,16 @@ public class BadgeStateMachine
 
     public BadgeStateMachine(int moveThresholdPx, int showDurationMs)
     {
-        _moveThresholdPx = moveThresholdPx;
-        _showDurationMs = showDurationMs;
+        _settings = new Settings { CaretMoveThresholdPx = moveThresholdPx, ShowDurationMs = showDurationMs };
+    }
+
+    public BadgeStateMachine(Settings settings)
+    {
+        _settings = settings;
+    }
+
+    public void Reset()
+    {
         _hasPrev = false;
         _shown = false;
         _shownAtMs = 0;
@@ -58,9 +65,11 @@ public class BadgeStateMachine
 
     private BadgeAction Decide(Sample s, long nowMs)
     {
-        if (!s.HasCaret)
+        if (!s.HasCaret || _settings.HiddenModes.Contains(s.Mode))
         {
-            return _shown ? BadgeAction.HideNow : BadgeAction.None;
+            // Fade の後もウィンドウが残り得るため、対象外になった瞬間に消す。
+            return _hasPrev && _prev.HasCaret && !_settings.HiddenModes.Contains(_prev.Mode)
+                ? BadgeAction.HideNow : BadgeAction.None;
         }
         // 入力可能になった
         if (!_hasPrev || !_prev.HasCaret)
@@ -81,13 +90,14 @@ public class BadgeStateMachine
         {
             return BadgeAction.None;
         }
-        int dx = Math.Abs(s.Caret.X - _anchor.X);
-        int dy = Math.Abs(s.Caret.Y - _anchor.Y);
-        if (dx >= _moveThresholdPx || dy >= _moveThresholdPx)
+        if (_settings.AlwaysVisible) { return BadgeAction.Move; }
+        int threshold = _settings.CaretMoveThresholdPx;
+        if (threshold > 0 && (Math.Abs((long)s.Caret.X - _anchor.X) >= threshold ||
+            Math.Abs((long)s.Caret.Y - _anchor.Y) >= threshold))
         {
             return BadgeAction.Fade;
         }
-        if (nowMs - _shownAtMs >= _showDurationMs)
+        if (nowMs - _shownAtMs >= _settings.ShowDurationMs)
         {
             return BadgeAction.Fade;
         }

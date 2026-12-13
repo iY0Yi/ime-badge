@@ -7,6 +7,9 @@ public static class BadgePlacerTests
         Rectangle work = new Rectangle(0, 0, 1920, 1040);
         Size badge = new Size(64, 22);
 
+        Point extreme = BadgePlacer.Place(new Rectangle(500, 300, 1, 20), badge, work, int.MaxValue, int.MinValue);
+        TestRunner.AssertEqual(new Point(0, work.Bottom - badge.Height), extreme, "place/extreme");
+
         // 通常: キャレットの右上
         Point p = BadgePlacer.Place(new Rectangle(500, 300, 1, 20), badge, work, 6, -4);
         TestRunner.AssertEqual(506, p.X, "place/normal-x");

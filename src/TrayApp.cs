@@ -46,7 +46,7 @@ public class TrayApp : IDisposable
         menu.Items.Add(_pauseItem);
         menu.Items.Add(new ToolStripSeparator());
 
-        menu.Items.Add("外観設定…", null, OnAppearance);
+        menu.Items.Add("設定…", null, OnSettings);
         ToolStripMenuItem openItem = new ToolStripMenuItem("設定ファイルを開く");
         openItem.Click += OnOpenSettings;
         menu.Items.Add(openItem);
@@ -144,7 +144,7 @@ public class TrayApp : IDisposable
         }
     }
 
-    private void OnAppearance(object sender, EventArgs e)
+    private void OnSettings(object sender, EventArgs e)
     {
         if (_editor == null || _editor.IsDisposed)
         {
