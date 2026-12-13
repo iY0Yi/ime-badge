@@ -90,7 +90,11 @@ public class BadgeStateMachine
         {
             return BadgeAction.None;
         }
-        if (_settings.AlwaysVisible) { return BadgeAction.Move; }
+        AppRule display = s.Rule & ~AppRule.CaretOnly;
+        if (display == AppRule.Always || (display == AppRule.Default && _settings.AlwaysVisible))
+        {
+            return BadgeAction.Move;
+        }
         int threshold = _settings.CaretMoveThresholdPx;
         if (threshold > 0 && (Math.Abs((long)s.Caret.X - _anchor.X) >= threshold ||
             Math.Abs((long)s.Caret.Y - _anchor.Y) >= threshold))

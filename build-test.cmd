@@ -5,6 +5,7 @@ set CSC=C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe
 set GAC=C:\Windows\Microsoft.NET\assembly\GAC_MSIL
 if not exist build mkdir build
 set OPTIONS=/out:build\selftest.exe
+if /i "%~1"=="perf" set OPTIONS=/out:build\perf.exe /define:PERF_PROBE /main:PerfProbe /win32manifest:app.manifest
 if /i "%~1"=="probe" set OPTIONS=/out:build\caret-probe.exe /define:CARET_PROBE /main:CaretProbe /win32manifest:app.manifest
 "%CSC%" /nologo /codepage:65001 /target:exe /platform:x64 %OPTIONS% ^
   /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll ^

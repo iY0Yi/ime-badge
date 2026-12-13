@@ -11,6 +11,10 @@ internal sealed class SettingsForm : Form
     private readonly Panel _preview = new PreviewPanel();
     private readonly TabPage _appearance = new TabPage("外観");
     private readonly TabPage _behavior = new TabPage("表示動作");
+    private readonly TabPage _apps = new TabPage("アプリ別");
+    private readonly DataGridView _rules = new DataGridView();
+    private static readonly string[] DisplayNames = { "全体設定に従う", "通常表示", "常時表示", "除外" };
+    private static readonly AppRule[] Displays = { AppRule.Default, AppRule.Normal, AppRule.Always, AppRule.Exclude };
     private readonly CheckBox _always = new CheckBox { Text = "常時表示", AutoSize = true };
     private readonly NumericUpDown _duration, _fade, _threshold, _x, _y;
     private readonly System.Collections.Generic.Dictionary<ImeMode, CheckBox> _modes =
@@ -37,7 +41,9 @@ internal sealed class SettingsForm : Form
         tabs.SetBounds(0, 0, 608, 562);
         tabs.TabPages.Add(_appearance);
         tabs.TabPages.Add(_behavior);
+        tabs.TabPages.Add(_apps);
         Controls.Add(tabs);
+        BuildApps(current);
 
         Caption("日本語", 20, 12);
         Caption("英語", 308, 12);
@@ -96,7 +102,8 @@ internal sealed class SettingsForm : Form
         Button reset = Command("このタブを初期値に戻す", 20, 578, 192);
         reset.Click += delegate {
             if (tabs.SelectedTab == _appearance) { Populate(new Settings()); }
-            else { PopulateBehavior(new Settings()); }
+            else if (tabs.SelectedTab == _behavior) { PopulateBehavior(new Settings()); }
+            else { _rules.Rows.Clear(); }
         };
         Button save = Command("保存", 356, 578, 104);
         Button cancel = Command("キャンセル", 472, 578, 108);
@@ -117,6 +124,44 @@ internal sealed class SettingsForm : Form
         };
         Populate(current);
         PopulateBehavior(current);
+    }
+
+    private void BuildApps(Settings current)
+    {
+        Caption("「追加」を押し、タスク マネージャーの「詳細」にある名前を入力します。", 20, 14, _apps);
+        Caption("例：notepad.exe（.exe は省略可）。未登録のアプリには全体設定を使います。", 20, 40, _apps);
+        _rules.SetBounds(20, 80, 560, 308);
+        _rules.AllowUserToAddRows = false;
+        _rules.AllowUserToResizeRows = false;
+        _rules.RowHeadersVisible = false;
+        _rules.MultiSelect = false;
+        _rules.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+        _rules.EditMode = DataGridViewEditMode.EditOnEnter;
+        _rules.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
+        _rules.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "プロセス名", FillWeight = 45,
+            SortMode = DataGridViewColumnSortMode.NotSortable });
+        var display = new DataGridViewComboBoxColumn { HeaderText = "表示方法", FillWeight = 30 };
+        display.Items.AddRange(DisplayNames);
+        _rules.Columns.Add(display);
+        _rules.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = "代替表示を許可", FillWeight = 25 });
+        _apps.Controls.Add(_rules);
+        foreach (var pair in current.Apps)
+        {
+            int index = Array.IndexOf(Displays, pair.Value & ~AppRule.CaretOnly);
+            _rules.Rows.Add(pair.Key, DisplayNames[index], (pair.Value & AppRule.CaretOnly) == 0);
+        }
+        Command("追加", 20, 400, 104, _apps).Click += delegate {
+            int row = _rules.Rows.Add("", DisplayNames[0], true);
+            _rules.CurrentCell = _rules[0, row];
+            _rules.Focus();
+            _rules.BeginEdit(true);
+        };
+        Command("選択行を削除", 136, 400, 136, _apps).Click += delegate {
+            if (_rules.CurrentRow != null) { _rules.Rows.RemoveAt(_rules.CurrentRow.Index); }
+        };
+        Caption("代替表示は、キャレット位置を取得できないときに入力欄を基準に表示します。", 20, 448, _apps);
+        Caption("対象はエクスプローラーの検索欄とアドレスバーです。除外時は表示しません。", 20, 474, _apps);
+        Caption("「表示動作」で非表示にした入力モードは、常時表示でも表示しません。", 20, 500, _apps);
     }
 
     private NumericUpDown BehaviorNumber(string label, int x, int y, int min)
@@ -241,6 +286,29 @@ internal sealed class SettingsForm : Form
 
     internal Settings Draft()
     {
+        Settings draft = DisplayDraft();
+        _rules.EndEdit();
+        foreach (DataGridViewRow row in _rules.Rows)
+        {
+            string name = AppRules.Name((string)row.Cells[0].Value);
+            if (name == null || draft.Apps.ContainsKey(name))
+            {
+                ((TabControl)_apps.Parent).SelectedTab = _apps;
+                _rules.CurrentCell = row.Cells[0];
+                throw new FormatException((row.Index + 1) + " 行目：" + (name == null
+                    ? "パスや = を含まないプロセス名を入力してください。" : "プロセス名が重複しています。"));
+            }
+            int display = Array.IndexOf(DisplayNames, row.Cells[1].Value);
+            if (display < 0) { throw new FormatException((row.Index + 1) + " 行目の表示方法を選択してください。"); }
+            AppRule rule = Displays[display];
+            if (!Equals(row.Cells[2].Value, true)) { rule |= AppRule.CaretOnly; }
+            draft.Apps.Add(name, rule);
+        }
+        return draft;
+    }
+
+    private Settings DisplayDraft()
+    {
         Settings draft = new Settings {
             AlwaysVisible = _always.Checked, ShowDurationMs = (int)_duration.Value,
             FadeDurationMs = (int)_fade.Value, CaretMoveThresholdPx = (int)_threshold.Value,
@@ -263,7 +331,7 @@ internal sealed class SettingsForm : Form
 
     private void PaintSamples(object sender, PaintEventArgs e)
     {
-        Settings s = Draft();
+        Settings s = DisplayDraft();
         int w = _preview.ClientSize.Width, h = _preview.ClientSize.Height;
         e.Graphics.DrawLine(SystemPens.ControlLightLight, w / 2, 0, w / 2, h);
         using (ImageAttributes attributes = new ImageAttributes())

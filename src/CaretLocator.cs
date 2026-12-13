@@ -50,7 +50,7 @@ public static class CaretLocator
         return false;
     }
 
-    public static bool TryGetCaret(IntPtr hwndFocus, out Rectangle rect)
+    public static bool TryGetCaret(IntPtr hwndFocus, out Rectangle rect, bool allowFallback = true)
     {
         Rectangle msaa;
         bool msaaOk = TryMsaaCaret(hwndFocus, out msaa);
@@ -68,7 +68,7 @@ public static class CaretLocator
         CaretProbe.Uia = uiaOk ? CaretProbe.Describe(uia) : "missing";
 #endif
         if (ChooseCaret(false, msaa, uiaOk, uia, out rect)) { return true; }
-        return TryExplorerAnchor(hwndFocus, focused, out rect);
+        return allowFallback && TryExplorerAnchor(hwndFocus, focused, out rect);
     }
 
     // 空欄やパス全選択では文字単位の矩形が得られない。対象を Explorer の

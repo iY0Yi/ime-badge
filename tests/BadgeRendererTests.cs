@@ -16,6 +16,13 @@ public static class BadgeRendererTests
                 TestRunner.AssertEqual(style.Background.ToArgb(), image.GetPixel(14, 2).ToArgb(), "render/fill/" + mode);
                 CheckInk(image, s, style.Background, 3, "render/ink/" + mode);
             }
+            foreach (int dpi in new int[] { 120, 144, 192 })
+            {
+                using (Bitmap image = BadgeRenderer.Render(s, mode, dpi))
+                {
+                    CheckInk(image, s, style.Background, 3, "render/" + dpi + "/" + mode);
+                }
+            }
         }
 
         foreach (double opacity in new double[] { 0, 0.5 })

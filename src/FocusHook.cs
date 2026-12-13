@@ -45,8 +45,22 @@ public class FocusHook : IDisposable
     private void OnWinEvent(IntPtr hWinEventHook, uint eventType, IntPtr hwnd,
         int idObject, int idChild, uint idEventThread, uint dwmsEventTime)
     {
-        _focusChanged = true;
+        // バックグラウンドのフォーカス通知で入力中のバッジを再表示しない。
+        // 別プロセスの子ウィンドウに入力している場合はその通知も受け取る。
+        int pid, focusPid, eventPid;
+        IntPtr foreground = NativeMethods.GetForegroundWindow();
+        IntPtr focus = NativeMethods.GetFocusWindow(foreground, out pid);
+        int thread = NativeMethods.GetWindowThreadProcessId(focus, out focusPid);
+        if (hwnd == IntPtr.Zero)
+        {
+            if (idEventThread != 0 && idEventThread == (uint)thread) _focusChanged = true;
+            return;
+        }
+        NativeMethods.GetWindowThreadProcessId(hwnd, out eventPid);
+        if (eventPid != 0 && (eventPid == pid || eventPid == focusPid)) _focusChanged = true;
     }
+
+    internal bool HasPendingChange { get { return _focusChanged; } }
 
     /// <summary>フォーカス移動が発生していれば true を返し、フラグをクリアする。</summary>
     public bool ConsumeFocusChanged()

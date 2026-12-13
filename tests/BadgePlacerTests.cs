@@ -40,5 +40,9 @@ public static class BadgePlacerTests
         Point m = BadgePlacer.Place(new Rectangle(3190, 500, 1, 20), badge, work2, 6, -4);
         TestRunner.AssertTrue(m.X >= work2.Left, "place/second-monitor-left");
         TestRunner.AssertTrue(m.X + badge.Width <= work2.Right, "place/second-monitor-right");
+
+        Rectangle left = new Rectangle(-2560, -360, 2560, 1400);
+        Point corner = BadgePlacer.Place(new Rectangle(-2, -359, 1, 32), badge, left, 6, -4);
+        TestRunner.AssertEqual(new Point(-72, -323), corner, "place/negative-monitor-flip");
     }
 }

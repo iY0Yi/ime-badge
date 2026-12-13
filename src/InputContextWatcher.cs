@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.Drawing;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 public class BadgeEventArgs : EventArgs
@@ -26,6 +27,22 @@ public class InputContextWatcher : IDisposable
     private readonly Stopwatch _clock;
     private ImeMode _lastMode;
     private int _imeFailures;
+    private readonly Settings _settings;
+    private int _pid;
+    private AppRule _rule;
+    private int _generation;
+    private bool _reading;
+    private long _started;
+    private IntPtr _readingWindow;
+    private const int MaxSampleAgeMs = 500;
+
+    private struct Reading
+    {
+        public bool HasCaret;
+        public Rectangle Caret;
+        public bool HasMode;
+        public ImeMode Mode;
+    }
 
     public event EventHandler<BadgeEventArgs> ShowRequested;
     public event EventHandler<BadgeEventArgs> MoveRequested;
@@ -34,6 +51,7 @@ public class InputContextWatcher : IDisposable
 
     public InputContextWatcher(Settings settings)
     {
+        _settings = settings;
         _machine = new BadgeStateMachine(settings);
         _focusHook = new FocusHook();
         _clock = Stopwatch.StartNew();
@@ -61,16 +79,17 @@ public class InputContextWatcher : IDisposable
     public void Stop()
     {
         _timer.Stop();
+        _generation++;
         _machine.Reset();
+        _pid = 0;
         Raise(HideNowRequested);
     }
 
-    private void OnTick(object sender, EventArgs e)
+    private void Apply(Sample s)
     {
-        Sample s = Read();
         BadgeAction action = _machine.Next(s, _clock.ElapsedMilliseconds);
 #if CARET_PROBE
-        CaretProbe.Report(s, action);
+        if (!_reading) CaretProbe.Report(s, action);
 #endif
         switch (action)
         {
@@ -103,54 +122,116 @@ public class InputContextWatcher : IDisposable
         }
     }
 
-    private Sample Read()
+    // 外部プロセスの MSAA/UIA と IME は応答待ちになり得る。
+    // 取得は一度に 1 件。状態の更新とウィンドウ操作は UI スレッドで行う。
+    private static Reading Read(IntPtr focus, bool allowFallback)
     {
-        Sample s = new Sample();
-        s.HasCaret = false;
-        s.Mode = _lastMode;
-        // フラグはキャレットの有無によらず毎ティック消費する。
-        // 溜めたままにすると、無関係なフォーカス移動が後で誤って表示を起こす。
-        s.FocusChanged = _focusHook.ConsumeFocusChanged();
+        Reading result = new Reading();
+        result.HasCaret = CaretLocator.TryGetCaret(focus, out result.Caret, allowFallback);
+        if (result.HasCaret)
+        {
+            result.HasMode = ImeReader.TryRead(focus, out result.Mode);
+        }
+        return result;
+    }
 
+    private async void OnTick(object sender, EventArgs e)
+    {
+        if (_reading)
+        {
+            // 読み取り中はフォーカスイベントを次の取得のために残す。
+            if (_focusHook.HasPendingChange || NativeMethods.GetForegroundWindow() != _readingWindow ||
+                _clock.ElapsedMilliseconds - _started >= MaxSampleAgeMs)
+            {
+                Apply(new Sample());
+            }
+            return;
+        }
+
+        Sample s = new Sample();
+        s.FocusChanged = _focusHook.ConsumeFocusChanged();
         IntPtr fg = NativeMethods.GetForegroundWindow();
-        // 設定画面とそのダイアログでは同一 UI スレッドへのバッジ表示を避ける。
         int pid;
         IntPtr focus = NativeMethods.GetFocusWindow(fg, out pid);
 #if CARET_PROBE
-        if (!CaretProbe.Begin(pid)) { return s; }
+        if (!CaretProbe.Begin(pid)) { Apply(s); return; }
 #endif
-        if (pid == OwnProcessId) { return s; }
-
-        Rectangle caret;
-        if (!CaretLocator.TryGetCaret(focus, out caret))
+        if (pid != _pid)
         {
-            return s;
+            _pid = pid;
+            _lastMode = ImeMode.Unknown;
+            _imeFailures = 0;
+            s.FocusChanged = true;
+            _rule = ResolveRule(pid);
+        }
+        s.Rule = _rule;
+        if (pid == 0 || pid == OwnProcessId || (_rule & AppRule.Exclude) != 0)
+        {
+            Apply(s);
+            return;
         }
 
-        ImeMode mode;
-        if (ImeReader.TryRead(focus, out mode))
+        int generation = _generation;
+        bool fallback = (_rule & AppRule.CaretOnly) == 0;
+        _reading = true;
+        _readingWindow = fg;
+        _started = _clock.ElapsedMilliseconds;
+        Reading result;
+        try
+        {
+            result = await Task.Run(() => Read(focus, fallback));
+        }
+        finally { _reading = false; }
+
+        // 一時停止・再開や設定の再読み込みをまたいだ結果は破棄する。
+        if (generation != _generation) return;
+        int currentPid;
+        if (!result.HasCaret || _focusHook.HasPendingChange ||
+            _clock.ElapsedMilliseconds - _started >= MaxSampleAgeMs ||
+            NativeMethods.GetForegroundWindow() != fg ||
+            NativeMethods.GetFocusWindow(fg, out currentPid) != focus || currentPid != pid)
+        {
+            Apply(s);
+            return;
+        }
+
+        if (result.HasMode)
         {
             _imeFailures = 0;
-            _lastMode = mode;
+            _lastMode = result.Mode;
         }
-        else
+        else if (++_imeFailures >= MaxImeFailures)
         {
-            // 読めなかった場合は直前の値を保持し、3 回続いたら隠す
-            _imeFailures++;
-            if (_imeFailures >= MaxImeFailures)
+            Apply(s);
+            return;
+        }
+        s.HasCaret = true;
+        s.Caret = result.Caret;
+        s.Mode = _lastMode;
+        Apply(s);
+    }
+
+    private AppRule ResolveRule(int pid)
+    {
+        if (pid == 0 || pid == OwnProcessId || _settings.Apps.Count == 0) { return AppRule.Default; }
+        try
+        {
+            using (Process process = Process.GetProcessById(pid))
             {
-                return s;
+                AppRule rule;
+                _settings.Apps.TryGetValue(process.ProcessName + ".exe", out rule);
+                return rule;
             }
         }
-
-        s.HasCaret = true;
-        s.Caret = caret;
-        s.Mode = _lastMode;
-        return s;
+        catch (ArgumentException) { }
+        catch (InvalidOperationException) { }
+        catch (System.ComponentModel.Win32Exception) { }
+        return AppRule.Default;
     }
 
     public void Dispose()
     {
+        _generation++;
         if (_timer != null)
         {
             _timer.Stop();

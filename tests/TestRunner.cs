@@ -43,6 +43,7 @@ public static class TestRunner
         BadgePlacerTests.Run();
         SettingsTests.Run();
         SettingsFormTests.Run();
+        AppRuleTests.Run();
         BadgeStateMachineTests.Run();
         CaretLocatorTests.Run();
         Console.WriteLine("ran=" + _total + " failures=" + _failures);

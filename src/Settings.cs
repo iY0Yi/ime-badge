@@ -12,6 +12,8 @@ public class Settings
     public int FadeDurationMs = 200;
     public int CaretMoveThresholdPx = 2;
     public bool AlwaysVisible;
+    public readonly Dictionary<string, AppRule> Apps =
+        new Dictionary<string, AppRule>(StringComparer.OrdinalIgnoreCase);
     public readonly HashSet<ImeMode> HiddenModes = new HashSet<ImeMode>();
     public int PollIntervalMs = 120;
     public int OffsetX = 6;
@@ -52,7 +54,9 @@ public class Settings
             {
                 continue;
             }
-            Apply(s, key, val);
+            string app = AppRules.KeyName(key);
+            if (app != null) { AppRules.Read(s.Apps, app, val); }
+            else { Apply(s, key, val); }
         }
         if (s.Opacity > 1.0) { s.Opacity = 1.0; }
         if (s.Opacity < 0.1) { s.Opacity = 0.1; }
@@ -226,6 +230,7 @@ public class Settings
         // 読み取りに失敗したファイルを既定値で上書きしない。
         List<string> lines = new List<string>(exists
             ? File.ReadAllLines(path, new UTF8Encoding(false, true)) : DefaultLines());
+        AppRules.Merge(lines, original.Apps, Apps);
         HashSet<string> found = new HashSet<string>();
         for (int i = 0; i < lines.Count; i++)
         {
