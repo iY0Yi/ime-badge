@@ -315,6 +315,20 @@ public class Settings
                 bool.TryParse(line.Substring(eq + 1).Trim(), out enabled);
         })) { values["ExcludeUnlisted"] = ExcludeUnlisted.ToString(); }
         AppRules.Merge(lines, original.Apps, Apps);
+        return WriteValues(path, exists, lines, values);
+    }
+
+    internal static void SaveStartup(string path, bool enabled)
+    {
+        // INI がないままだと次の起動が初回扱いになり、解除した直後でも再登録される。
+        bool exists = File.Exists(path);
+        var lines = new List<string>(exists
+            ? File.ReadAllLines(path, new UTF8Encoding(false, true)) : DefaultLines());
+        WriteValues(path, exists, lines, new Dictionary<string, string> { { "StartAtSignIn", enabled.ToString() } });
+    }
+
+    private static Settings WriteValues(string path, bool exists, List<string> lines, Dictionary<string, string> values)
+    {
         HashSet<string> found = new HashSet<string>();
         for (int i = 0; i < lines.Count; i++)
         {
@@ -359,7 +373,7 @@ public class Settings
     private static string[] DefaultLines()
     {
         return new string[] {
-            "# caret-ime-badge 設定ファイル",
+            "# IME Badge 設定ファイル",
             "# 値を変更したらトレイメニューの「設定を再読み込み」を実行してください。",
             "",
             "# バッジの不透明度 (0.1 - 1.0)",

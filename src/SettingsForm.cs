@@ -45,7 +45,8 @@ internal sealed class SettingsForm : Form
     public SettingsForm(Settings current, string path, Action<Settings> apply)
     {
         _current = current;
-        Text = "設定  —  caret-ime-badge";
+        Text = "IME Badge 設定";
+        Icon = TrayIcon.Load(SystemInformation.IconSize);
         Font = _bodyFont;
         BackColor = Color.White;
         ForeColor = Ink;
@@ -187,7 +188,12 @@ internal sealed class SettingsForm : Form
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
-        if (disposing) { _bodyFont.Dispose(); _titleFont.Dispose(); }
+        if (disposing)
+        {
+            if (Icon != null) Icon.Dispose();
+            _bodyFont.Dispose();
+            _titleFont.Dispose();
+        }
     }
 
     private RadioButton Section(Panel sidebar, Label title, string name, Panel page, int y)

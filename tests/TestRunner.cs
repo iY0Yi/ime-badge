@@ -37,6 +37,7 @@ public static class TestRunner
     public static int RunAll()
     {
         Reset();
+        DistributionTests.Run();
         ImeDecoderTests.Run();
         BadgeStyleTests.Run();
         BadgeRendererTests.Run();

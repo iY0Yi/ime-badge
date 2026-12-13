@@ -16,8 +16,13 @@ public class TrayApp : IDisposable
     private bool _paused;
     private SettingsForm _editor;
 
-    public TrayApp(string settingsPath)
+    private readonly StartupShortcut _startup;
+
+    public TrayApp(string settingsPath) : this(settingsPath, null) { }
+
+    internal TrayApp(string settingsPath, StartupShortcut startup)
     {
+        _startup = startup;
         _settingsPath = settingsPath;
         _paused = false;
     }
@@ -26,8 +31,16 @@ public class TrayApp : IDisposable
     {
         if (!File.Exists(_settingsPath))
         {
-            try { Settings.WriteDefault(_settingsPath); }
-            catch (Exception) { }
+            try
+            {
+                Settings.WriteDefault(_settingsPath);
+                if (_startup != null) ChangeStartup(true);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("設定ファイルを作成できないため、自動起動を登録しませんでした。\n" + ex.Message,
+                    "IME Badge", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
         }
         _settings = Settings.Load(_settingsPath);
 
@@ -56,6 +69,30 @@ public class TrayApp : IDisposable
         menu.Items.Add(reloadItem);
 
         menu.Items.Add(new ToolStripSeparator());
+        if (_startup != null)
+        {
+            var startupItem = new ToolStripMenuItem("サインイン時に起動");
+            menu.Opening += delegate {
+                try
+                {
+                    startupItem.Checked = _startup.Registered();
+                    startupItem.Text = "サインイン時に起動";
+                }
+                catch (Exception)
+                {
+                    startupItem.Checked = false;
+                    startupItem.Text = "サインイン時に起動（登録を確認…）";
+                }
+            };
+            startupItem.Click += delegate { ChangeStartup(!startupItem.Checked); };
+            menu.Items.Add(startupItem);
+        }
+        menu.Items.Add("バージョン情報…", null, delegate {
+            string version = typeof(TrayApp).Assembly.GetName().Version.ToString(3);
+            MessageBox.Show("IME Badge  v" + version + "\n\n原作  caret-ime-badge\nCopyright (c) 2026 fukunagajiro\nMIT License",
+                "IME Badge について", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        });
+        menu.Items.Add(new ToolStripSeparator());
         ToolStripMenuItem exitItem = new ToolStripMenuItem("終了");
         exitItem.Click += OnExit;
         menu.Items.Add(exitItem);
@@ -80,8 +117,8 @@ public class TrayApp : IDisposable
         _watcher.FadeRequested += OnFade;
         _watcher.HideNowRequested += OnHideNow;
         _icon.Text = _watcher.HookInstalled
-            ? "caret-ime-badge"
-            : "caret-ime-badge (フォーカス検知が無効)";
+            ? "IME Badge"
+            : "IME Badge (フォーカス検知が無効)";
         if (!_paused)
         {
             _watcher.Start();
@@ -188,6 +225,23 @@ public class TrayApp : IDisposable
         BuildPipeline();
     }
 
+    private void ChangeStartup(bool enabled)
+    {
+        try { _startup.Set(enabled); }
+        catch (Exception ex)
+        {
+            MessageBox.Show("自動起動を変更できませんでした。\n" + ex.Message,
+                "IME Badge", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+        try { Settings.SaveStartup(_settingsPath, enabled); }
+        catch (Exception ex)
+        {
+            MessageBox.Show("自動起動は変更しましたが、設定ファイルに記録できませんでした。\n" + ex.Message,
+                "IME Badge", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
     private void OnExit(object sender, EventArgs e)
     {
         _icon.Visible = false;
@@ -201,6 +255,7 @@ public class TrayApp : IDisposable
         if (_icon != null)
         {
             _icon.Visible = false;
+            if (_icon.ContextMenuStrip != null) _icon.ContextMenuStrip.Dispose();
             _icon.Dispose();
             _icon = null;
         }
