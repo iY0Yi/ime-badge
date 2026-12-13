@@ -63,6 +63,11 @@ public class TrayApp : IDisposable
         _icon.ContextMenuStrip = menu;
 
         BuildPipeline();
+        if (_settings.NeedsAppRegistration)
+        {
+            _icon.ShowBalloonTip(6000, "表示するアプリを登録してください",
+                "トレイの「設定…」→「アプリ別」で表示するアプリを追加するか、登録限定を解除してください。", ToolTipIcon.Info);
+        }
         Application.Run();
     }
 
@@ -108,13 +113,13 @@ public class TrayApp : IDisposable
     private void OnShow(object sender, BadgeEventArgs e)
     {
         if (_badge == null || _badge.IsDisposed) { return; }
-        _badge.ShowBadge(PlaceFor(e.Caret), e.Mode);
+        _badge.ShowBadge(PlaceFor(e.Caret), e.Mode, e.Caret);
     }
 
     private void OnMove(object sender, BadgeEventArgs e)
     {
         if (_badge == null || _badge.IsDisposed) { return; }
-        _badge.MoveBadge(PlaceFor(e.Caret));
+        _badge.MoveBadge(PlaceFor(e.Caret), e.Caret);
     }
 
     private void OnFade(object sender, EventArgs e)

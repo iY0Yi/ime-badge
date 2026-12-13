@@ -16,7 +16,7 @@ internal static class CaretProbe
     public static void Main()
     {
         Application.EnableVisualStyles();
-        using (var watcher = new InputContextWatcher(new Settings()))
+        using (var watcher = new InputContextWatcher(new Settings { ExcludeUnlisted = false }))
         using (var timer = new Timer())
         {
             timer.Interval = 180000;

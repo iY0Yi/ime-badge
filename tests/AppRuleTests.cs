@@ -17,6 +17,13 @@ public static class AppRuleTests
         TestRunner.AssertEqual(AppRule.Always, original.Apps["editor.exe"], "app/last");
         TestRunner.AssertEqual(AppRule.CaretOnly, original.Apps["EXPLORER.EXE"], "app/fallback");
         TestRunner.AssertEqual(AppRule.Normal | AppRule.CaretOnly, original.Apps["日本語 Test.exe"], "app/combined");
+        TestRunner.AssertEqual(AppRule.Exclude, original.RuleFor("other.exe"), "app/legacy-unlisted");
+        TestRunner.AssertEqual(AppRule.Exclude, new Settings().RuleFor(null), "app/unknown");
+        TestRunner.AssertEqual(AppRule.Always, original.RuleFor("EDITOR.exe"), "app/registered");
+        var open = Settings.Parse(new[] { "ExcludeUnlisted=False", "App.editor=Exclude" });
+        TestRunner.AssertEqual(AppRule.Default, open.RuleFor(null), "app/allow-unknown");
+        TestRunner.AssertEqual(AppRule.Default, open.RuleFor("other.exe"), "app/allow-unlisted");
+        TestRunner.AssertEqual(AppRule.Exclude, open.RuleFor("editor.exe"), "app/explicit-exclude");
         var flags = Settings.Parse(new string[] {
             "App.editor=Exclude,CaretOnly", "App.browser=CaretOnly , always",
             "App.default=Default, CaretOnly", "App.conflict=Default, Always",
@@ -31,7 +38,7 @@ public static class AppRuleTests
         TestRunner.AssertEqual(3, flags.Count, "app/reject-invalid-flags");
         using (SettingsForm form = new SettingsForm(original, null, null))
         {
-            var grid = form.Controls.OfType<TabControl>().Single().TabPages[2].Controls.OfType<DataGridView>().Single();
+            var grid = form.Controls["Apps"].Controls.OfType<DataGridView>().Single();
             TestRunner.AssertEqual(AppRule.CaretOnly, form.Draft().Apps["explorer.exe"], "app/gui-read");
             grid.Rows.Add("Editor", "除外", true);
             bool rejected = false;
@@ -50,6 +57,39 @@ public static class AppRuleTests
         string path = Path.GetTempFileName();
         try
         {
+            File.WriteAllLines(path, new[] { "ShowDurationMs=2000", "App.blender.exe=Exclude" });
+            Settings legacy = Settings.Load(path);
+            TestRunner.AssertEqual(AppRule.Default, legacy.RuleFor("notepad.exe"), "legacy/unlisted-visible");
+            TestRunner.AssertEqual(AppRule.Exclude, legacy.RuleFor("blender.exe"), "legacy/exclusion-kept");
+            TestRunner.AssertEqual(AppRule.Default, Settings.Parse(new[] { "Opacity=1" }).RuleFor("editor.exe"),
+                "legacy/no-apps");
+            foreach (string value in new[] { "", "invalid" })
+            {
+                var invalid = Settings.Parse(new[] { "ExcludeUnlisted=" + value, "App.blender=Exclude" });
+                TestRunner.AssertEqual(AppRule.Default, invalid.RuleFor("editor.exe"), "legacy/invalid-policy-" + value);
+            }
+            var explicitOpen = Settings.Parse(new[] { "ExcludeUnlisted=False", "ExcludeUnlisted=bad", "App.editor=Always" });
+            TestRunner.AssertTrue(!explicitOpen.ExcludeUnlisted, "policy/last-valid-wins");
+            File.AppendAllText(path, "ExcludeUnlisted=invalid\r\n");
+            Settings migrated = Settings.Load(path);
+            migrated.Apps.Add("editor.exe", AppRule.Always);
+            migrated.SaveEditor(path, legacy);
+            TestRunner.AssertEqual(AppRule.Default, Settings.Load(path).RuleFor("other.exe"), "legacy/keep-after-add");
+            TestRunner.AssertTrue(File.ReadAllText(path).Contains("ExcludeUnlisted=False"), "legacy/persist");
+            File.AppendAllText(path, "ExcludeUnlisted=True\r\n");
+            migrated.SaveEditor(path, migrated);
+            TestRunner.AssertTrue(Settings.Load(path).ExcludeUnlisted, "legacy/external-policy");
+            var strict = Settings.Parse(new[] { "ExcludeUnlisted=True", "App.blender=Exclude,CaretOnly" });
+            TestRunner.AssertEqual(AppRule.Exclude, strict.RuleFor("editor.exe"), "strict/only-exclusions");
+            TestRunner.AssertTrue(strict.NeedsAppRegistration, "strict/notify-exclusions-only");
+            TestRunner.AssertTrue(!legacy.NeedsAppRegistration, "legacy/no-notice");
+            TestRunner.AssertTrue(!original.NeedsAppRegistration, "strict/registered-no-notice");
+            File.WriteAllText(path, "App.editor=Default\r\n");
+            Settings limited = Settings.Load(path);
+            Settings empty = Settings.Load(path);
+            empty.Apps.Clear();
+            empty.SaveEditor(path, limited);
+            TestRunner.AssertTrue(Settings.Load(path).NeedsAppRegistration, "strict/remove-last-keeps-policy");
             File.WriteAllLines(path, lines);
             File.AppendAllText(path, "App.explorer=Exclude\r\nApp.other=Normal\r\n");
             Settings draft = Settings.Parse(lines);

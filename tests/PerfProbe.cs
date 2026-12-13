@@ -90,6 +90,7 @@ internal static class PerfProbe
         string path = Path.Combine(Path.GetTempPath(), id + ".ini");
         try
         {
+            File.WriteAllText(path, "App." + Path.GetFileName(Application.ExecutablePath) + "=Default");
             using (var ready = new EventWaitHandle(false, EventResetMode.ManualReset, id))
             using (var app = new TrayApp(path))
             using (var timer = new Timer { Interval = 50 })

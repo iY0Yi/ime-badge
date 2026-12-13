@@ -88,6 +88,14 @@ public static class SettingsTests
     public static void Run()
     {
         EditorRoundTrip();
+        TestRunner.AssertEqual(AttentionEasing.None, Settings.Parse(new[] { "Bounce=False" }).Easing, "animation/legacy-off");
+        TestRunner.AssertEqual(AttentionEasing.Bounce, Settings.Parse(new[] { "Bounce=True" }).Easing, "animation/legacy-on");
+        Settings animation = Settings.Parse(new[] { "Easing=linear", "Bounce=False", "Easing=3",
+            "AnimationDirection=right", "AnimationDirection=99", "AnimationDurationMs=-5", "AnimationDistancePx=-1" });
+        TestRunner.AssertEqual(AttentionEasing.Linear, animation.Easing, "animation/new-precedence");
+        TestRunner.AssertEqual(AnimationDirection.Right, animation.Direction, "animation/named-direction");
+        TestRunner.AssertEqual(0, animation.AnimationDistancePx, "animation/clamp-distance");
+        TestRunner.AssertEqual(0, animation.AnimationDurationMs, "animation/clamp-duration");
         TestRunner.AssertEqual(1.0, Settings.Parse(new string[] { "Opacity=0.5" }).BorderOpacity, "border/legacy");
         TestRunner.AssertEqual(0.0, Settings.Parse(new string[] { "BorderOpacity=-1" }).BorderOpacity, "border/min");
         TestRunner.AssertEqual(1.0, Settings.Parse(new string[] { "BorderOpacity=2" }).BorderOpacity, "border/max");
@@ -131,9 +139,26 @@ public static class SettingsTests
             TestRunner.AssertEqual(12f, loaded.FontSize, "settings/file-font");
             TestRunner.AssertEqual(1.0, loaded.Opacity, "settings/file-opacity");
             TestRunner.AssertEqual(6, loaded.CornerRadius, "settings/file-radius");
-            TestRunner.AssertEqual(1, loaded.BorderWidth, "settings/file-border");
+            TestRunner.AssertEqual(2, loaded.BorderWidth, "settings/file-border");
+            TestRunner.AssertEqual(0.1, loaded.BorderOpacity, "settings/file-border-opacity");
+            TestRunner.AssertEqual(2000, loaded.ShowDurationMs, "settings/file-show");
+            TestRunner.AssertEqual(1000, loaded.FadeDurationMs, "settings/file-fade");
+            TestRunner.AssertEqual(1, loaded.OffsetX, "settings/file-offset");
+            TestRunner.AssertEqual(AttentionEasing.Bounce, loaded.Easing, "settings/file-easing");
+            TestRunner.AssertEqual(AnimationDirection.Up, loaded.Direction, "settings/file-direction");
+            TestRunner.AssertEqual(24, loaded.AnimationDistancePx, "settings/file-distance");
+            TestRunner.AssertEqual(150, loaded.AnimationDurationMs, "settings/file-duration");
+            TestRunner.AssertEqual(AppRule.Default, loaded.RuleFor("other.exe"), "settings/file-unlisted");
+            TestRunner.AssertEqual(AppRule.Exclude, loaded.RuleFor("blender.exe"), "settings/file-blender");
+            loaded.Apps.Clear();
+            File.Delete(path);
+            Settings missing = Settings.Load(path);
+            TestRunner.AssertEqual(150, missing.AnimationDurationMs, "settings/missing-duration");
+            TestRunner.AssertEqual(AppRule.Exclude, missing.RuleFor("blender.exe"), "settings/missing-blender");
+            Settings recreated = loaded.SaveEditor(path, loaded);
+            TestRunner.AssertEqual(0, recreated.Apps.Count, "settings/recreate-without-blender");
             TestRunner.AssertEqual(2, loaded.Padding, "settings/file-padding");
-            TestRunner.AssertEqual(d.BorderColor.ToArgb(), loaded.BorderColor.ToArgb(), "settings/file-border-color");
+            TestRunner.AssertEqual(Color.FromArgb(129, 129, 129).ToArgb(), loaded.BorderColor.ToArgb(), "settings/file-border-color");
         }
         finally { System.IO.File.Delete(path); }
 

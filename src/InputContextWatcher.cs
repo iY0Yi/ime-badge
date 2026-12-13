@@ -213,20 +213,18 @@ public class InputContextWatcher : IDisposable
 
     private AppRule ResolveRule(int pid)
     {
-        if (pid == 0 || pid == OwnProcessId || _settings.Apps.Count == 0) { return AppRule.Default; }
+        if (pid == 0 || pid == OwnProcessId || _settings.Apps.Count == 0) { return _settings.RuleFor(null); }
         try
         {
             using (Process process = Process.GetProcessById(pid))
             {
-                AppRule rule;
-                _settings.Apps.TryGetValue(process.ProcessName + ".exe", out rule);
-                return rule;
+                return _settings.RuleFor(process.ProcessName + ".exe");
             }
         }
         catch (ArgumentException) { }
         catch (InvalidOperationException) { }
         catch (System.ComponentModel.Win32Exception) { }
-        return AppRule.Default;
+        return _settings.RuleFor(null);
     }
 
     public void Dispose()

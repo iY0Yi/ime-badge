@@ -4,6 +4,45 @@ public static class BadgePlacerTests
 {
     public static void Run()
     {
+        Rectangle area = new Rectangle(-100, -100, 200, 200);
+        Rectangle bounds = new Rectangle(-97, -96, 28, 28);
+        Rectangle caret = new Rectangle(-90, -64, 1, 18);
+        TestRunner.AssertEqual(new Point(0, 4), BadgeWindow.AnimationTravel(bounds, area, caret, AnimationDirection.Down, 32), "animation/caret");
+        TestRunner.AssertEqual(new Point(0, -4), BadgeWindow.AnimationTravel(bounds, area, caret, AnimationDirection.Up, 32), "animation/top");
+        TestRunner.AssertEqual(new Point(-3, 0), BadgeWindow.AnimationTravel(bounds, area, caret, AnimationDirection.Left, 32), "animation/left");
+        TestRunner.AssertEqual(new Point(169, 0), BadgeWindow.AnimationTravel(bounds, area, caret, AnimationDirection.Right, int.MaxValue), "animation/right");
+        TestRunner.AssertEqual(new Point(0, 32), BadgeWindow.AnimationTravel(bounds, area, Rectangle.Empty, AnimationDirection.Down, 32), "animation/distance");
+        TestRunner.AssertEqual(new Point(0, -4), BadgeWindow.AnimationTravel(new Rectangle(106, 24, 28, 28),
+            new Rectangle(0, 0, 800, 600), new Rectangle(100, 2, 1, 18), AnimationDirection.Up, 32), "animation/flipped-below-line");
+        Point anchor = new Point(-100, -30);
+        Point startOffset = new Point(0, 32);
+        foreach (AttentionEasing mode in System.Enum.GetValues(typeof(AttentionEasing)))
+        {
+            Point start = mode == AttentionEasing.None ? anchor : new Point(-100, 2);
+            TestRunner.AssertEqual(start, BadgeWindow.AnimationPosition(anchor, startOffset, mode, 0, 600), "animation/start-" + mode);
+            TestRunner.AssertEqual(anchor, BadgeWindow.AnimationPosition(anchor, startOffset, mode, 600, 600), "animation/end-" + mode);
+            TestRunner.AssertEqual(anchor, BadgeWindow.AnimationPosition(anchor, startOffset, mode, 100, 0), "animation/zero-" + mode);
+            if (mode == AttentionEasing.Bounce) continue;
+            int previous = start.Y;
+            bool monotonic = true;
+            for (int ms = 0; ms <= 650; ms++)
+            {
+                int y = BadgeWindow.AnimationPosition(anchor, startOffset, mode, ms, 600).Y;
+                if (y > previous || y < anchor.Y) monotonic = false;
+                previous = y;
+            }
+            TestRunner.AssertTrue(monotonic, "animation/no-overshoot-" + mode);
+        }
+        TestRunner.AssertEqual(-6, BadgeWindow.AnimationPosition(anchor, startOffset, AttentionEasing.Linear, 100, 400).Y, "animation/linear");
+        TestRunner.AssertEqual(0, BadgeWindow.AnimationPosition(anchor, startOffset, AttentionEasing.EaseIn, 100, 400).Y, "animation/in");
+        TestRunner.AssertEqual(-12, BadgeWindow.AnimationPosition(anchor, startOffset, AttentionEasing.EaseOut, 100, 400).Y, "animation/out");
+        TestRunner.AssertEqual(-73, BadgeWindow.AnimationPosition(anchor, new Point(32, 0), AttentionEasing.EaseInOut, 100, 400).X, "animation/in-out");
+        Point peak = new Point(0, -8);
+        TestRunner.AssertEqual(anchor, BadgeWindow.AnimationPosition(anchor, startOffset, AttentionEasing.Bounce, 100, 400, peak), "bounce/cross");
+        TestRunner.AssertEqual(-38, BadgeWindow.AnimationPosition(anchor, startOffset, AttentionEasing.Bounce, 200, 400, peak).Y, "bounce/peak");
+        TestRunner.AssertEqual(-34, BadgeWindow.AnimationPosition(anchor, startOffset, AttentionEasing.Bounce, 300, 400, peak).Y, "bounce/return");
+        TestRunner.AssertEqual(anchor, BadgeWindow.AnimationPosition(anchor, startOffset, AttentionEasing.Bounce, 400, 400, peak), "bounce/settled");
+        TestRunner.AssertEqual(new Point(0, 4), BadgeWindow.AnimationTravel(bounds, area, caret, AnimationDirection.Up, 32, true), "animation/up-from-below");
         Rectangle work = new Rectangle(0, 0, 1920, 1040);
         Size badge = new Size(64, 22);
 
